@@ -30,6 +30,7 @@ class Trip(db.Model):
     approved_end = db.Column(db.Date)
 
     members = db.relationship('TripMember', backref='trip', lazy=True, cascade='all, delete-orphan')
+    events = db.relationship('Event', backref='trip', lazy=True, cascade='all, delete-orphan')
 
 
 class TripMember(db.Model):
@@ -61,4 +62,28 @@ class Availability(db.Model):
 
     __table_args__ = (
         UniqueConstraint('trip_member_id', 'day', name='uq_member_day'),
+    )
+
+class Event(db.Model):
+    __tablename__ = 'events'
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(80), nullable=False, unique=True)
+    description = db.Column(db.String(500))
+    location = db.Column(db.String(80))    
+    category = db.Column(db.String(32), nullable=False)
+    date = db.Column(db.DateTime)
+    voteDeadline = db.Column(db.DateTime)
+
+class EventVote(db.Model):
+    __tablename__ = 'event_votes'
+
+    id = db.Column(db.Integer, primary_key=True)
+    trip_member_id = db.Column(db.Integer, db.ForeignKey('trip_members.id', ondelete='CASCADE'), nullable=False)
+    event_id = db.Column(db.Integer, db.ForeignKey('events.id', ondelete='CASCADE'), nullable=False)
+    vote = db.Column(db.Boolean, nullable=False, default=True)  #true is yes, false is no
+
+    #uzytkownik moze tylko raz zaglosowac na konkretny event
+    __table_args__ = (
+            UniqueConstraint('trip_member_id', 'event_id', name='uq_member_event'),
     )
