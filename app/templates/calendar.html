@@ -165,6 +165,52 @@ block content %} {% if view %}
             </div>
         </section>
     </div>
+
+    {% if voting %}
+    <div class="col-12 col-lg-6">
+        <section>
+            <h2>Głosowanie</h2>
+            {% if voting.open %}
+            <p>Głosowanie otwarte</p>
+            {% elif voting.categories.values()|map('length')|sum %}
+            <p>Głosowanie zamknięte</p>
+            {% endif %}
+
+            {% for category, label in vote_labels.items() %}
+            <h3>{{ label }}</h3>
+            <ul>
+                {% for p in voting.categories[category] %}
+                <li>
+                    <strong>{{ p.name }}</strong>
+                    {% if p.location %}({{ p.location }}){% endif %}
+                    – głosy: {{ p.votes }}
+                    {% if p.voted %}
+                    – Twój głos
+                    {% if p.open %}
+                    <form method="post" action="{{ url_for('voting.withdraw', proposal_id=p.id) }}">
+                        {{ vote_form.csrf_token }}
+                        <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
+                        <button type="submit">Wycofaj głos</button>
+                    </form>
+                    {% endif %}
+                    {% elif p.open %}
+                    <form method="post" action="{{ url_for('voting.vote', proposal_id=p.id) }}">
+                        {{ vote_form.csrf_token }}
+                        <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
+                        <button type="submit">Głosuj</button>
+                    </form>
+                    {% else %}
+                    – głosowanie zamknięte
+                    {% endif %}
+                </li>
+                {% else %}
+                <li>Brak propozycji.</li>
+                {% endfor %}
+            </ul>
+            {% endfor %}
+        </section>
+    </div>
+    {% endif %}
 </div>
 {% elif g.user %}
 <p>Nie należysz jeszcze do żadnego wyjazdu.</p>

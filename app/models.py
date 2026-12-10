@@ -30,6 +30,7 @@ class Trip(db.Model):
     approved_end = db.Column(db.Date)
 
     members = db.relationship('TripMember', backref='trip', lazy=True, cascade='all, delete-orphan')
+    events = db.relationship('Event', backref='trip', lazy=True, cascade='all, delete-orphan')
 
 
 class TripMember(db.Model):
@@ -42,9 +43,8 @@ class TripMember(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
 
     availabilities = db.relationship('Availability', backref='member', lazy=True, cascade='all, delete-orphan')
+    votes = db.relationship('EventVote', backref='member', lazy=True, cascade='all, delete-orphan')
 
-    # jeden użytkownik może być tylko raz uczestnikiem danego wyjazdu,
-    # dzięki temu jego dostępność nie jest liczona wielokrotnie
     __table_args__ = (
         UniqueConstraint('trip_id', 'user_id', name='uq_trip_user'),
     )
@@ -61,4 +61,36 @@ class Availability(db.Model):
 
     __table_args__ = (
         UniqueConstraint('trip_member_id', 'day', name='uq_member_day'),
+    )
+
+
+class Event(db.Model):
+    __tablename__ = 'events'
+
+    id = db.Column(db.Integer, primary_key=True)
+    trip_id = db.Column(db.Integer, db.ForeignKey('trips.id', ondelete='CASCADE'), nullable=False)
+    name = db.Column(db.String(80), nullable=False)
+    description = db.Column(db.String(500))
+    location = db.Column(db.String(80))
+    category = db.Column(db.String(32), nullable=False)
+    date = db.Column(db.DateTime)
+    voteDeadline = db.Column(db.DateTime)
+
+    votes = db.relationship('EventVote', backref='event', lazy=True, cascade='all, delete-orphan')
+
+    __table_args__ = (
+        UniqueConstraint('trip_id', 'name', name='uq_trip_event_name'),
+    )
+
+
+class EventVote(db.Model):
+    __tablename__ = 'event_votes'
+
+    id = db.Column(db.Integer, primary_key=True)
+    trip_member_id = db.Column(db.Integer, db.ForeignKey('trip_members.id', ondelete='CASCADE'), nullable=False)
+    event_id = db.Column(db.Integer, db.ForeignKey('events.id', ondelete='CASCADE'), nullable=False)
+    vote = db.Column(db.Boolean, nullable=False, default=True)
+
+    __table_args__ = (
+        UniqueConstraint('trip_member_id', 'event_id', name='uq_member_event'),
     )

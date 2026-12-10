@@ -1,13 +1,46 @@
-from flask import Blueprint, redirect, render_template, url_for
+from flask import Blueprint, current_app, flash, g, redirect, request, url_for
+
+from app.forms import VoteForm
+from app.routes.calendar import current_member_id, flash_errors
+from app.services import voting_service
+from app.services.voting_service import VotingError
 
 bp = Blueprint("voting", __name__, url_prefix="/glosowanie")
 
 
+def back_to(trip_id):
+    return redirect(url_for("main.calendar", wyjazd=trip_id))
+
+
 @bp.route("/")
 def show():
-    return render_template("voting.html")
+    return back_to(request.args.get("wyjazd", type=int))
+
+
+def handle_vote(action, message):
+    if not g.user and not current_app.config["ALLOW_ACT_AS"]:
+        return redirect(url_for("auth.login"))
+    form = VoteForm()
+    if not form.validate_on_submit():
+        flash_errors(form)
+        return back_to(form.trip_id.data)
+    try:
+        result = action()
+    except VotingError as e:
+        flash(str(e), "danger")
+        return back_to(form.trip_id.data)
+    flash(f"{message} Liczba głosów: {result.votes}.", "success")
+    return back_to(result.trip_id)
 
 
 @bp.route("/<int:proposal_id>", methods=["POST"])
 def vote(proposal_id):
-    return redirect(url_for("voting.show"))
+    return handle_vote(lambda: voting_service.cast_vote(current_member_id(), proposal_id,
+                                                        current_app.config["VOTING_POLICY"]),
+                       "Głos został zapisany.")
+
+
+@bp.route("/<int:proposal_id>/wycofaj", methods=["POST"])
+def withdraw(proposal_id):
+    return handle_vote(lambda: voting_service.withdraw_vote(current_member_id(), proposal_id),
+                       "Głos został wycofany.")

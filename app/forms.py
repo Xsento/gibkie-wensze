@@ -25,3 +25,7 @@ class RegisterForm(FlaskForm):
     password = PasswordField("Hasło", validators=[InputRequired("Podaj hasło."),
                                                   Length(min=8, message="Hasło musi mieć co najmniej 8 znaków.")])
     confirm = PasswordField("Powtórz hasło", validators=[EqualTo("password", "Hasła nie są takie same.")])
+
+
+class VoteForm(FlaskForm):
+    trip_id = IntegerField(validators=[Optional()])

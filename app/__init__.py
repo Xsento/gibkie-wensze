@@ -10,6 +10,7 @@ def create_app(test_config=None):
         'postgresql+psycopg2://gibki_wonsz:januszpawlacz@localhost:5432/tripforge_db'
     )
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+    app.config["VOTING_POLICY"] = os.getenv("VOTING_POLICY", "jeden_na_propozycje")
     if test_config:
         app.config.update(test_config)
     # tymczasowe /jako/<id> (bez hasła) tylko w testach albo po ustawieniu ALLOW_ACT_AS=1

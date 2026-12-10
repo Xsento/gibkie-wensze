@@ -3,6 +3,9 @@ erDiagram
     USERS ||--o{ TRIP_MEMBERS : "uczestniczy (1:N)"
     TRIPS ||--o{ TRIP_MEMBERS : "posiada (1:N)"
     TRIP_MEMBERS ||--o{ AVAILABILITIES : "określa (1:N)"
+    TRIPS ||--o{ EVENTS : "ma propozycje (1:N)"
+    TRIP_MEMBERS ||--o{ EVENT_VOTES : "głosuje (1:N)"
+    EVENTS ||--o{ EVENT_VOTES : "otrzymuje (1:N)"
 
     USERS {
         int id PK
@@ -33,5 +36,23 @@ erDiagram
         int trip_member_id FK "unique (trip_member_id, day)"
         date day
         boolean state
+    }
+
+    EVENTS {
+        int id PK
+        int trip_id FK "unique (trip_id, name)"
+        string name
+        string description "nullable"
+        string location "nullable"
+        string category "nocleg | atrakcja"
+        datetime date "nullable"
+        datetime voteDeadline "nullable, po terminie głosowanie zamknięte"
+    }
+
+    EVENT_VOTES {
+        int id PK
+        int trip_member_id FK "unique (trip_member_id, event_id)"
+        int event_id FK
+        boolean vote
     }
 ```

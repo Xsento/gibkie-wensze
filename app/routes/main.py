@@ -1,16 +1,16 @@
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 
-from app.forms import DayForm, RangeForm
+from app.forms import DayForm, RangeForm, VoteForm
 from app.routes.calendar import current_member_id
-from app.services import calendar_service
+from app.services import calendar_service, voting_service
 from app.services.calendar_service import CalendarError
+from app.services.voting_service import VotingError
 
 bp = Blueprint("main", __name__)
 
 
 @bp.route("/")
 def index():
-    # strona główna: lista podróży zalogowanego użytkownika (tylko widok)
     if not g.user:
         return redirect(url_for("auth.login"))
     return render_template("index.html", memberships=g.user.memberships)
@@ -31,5 +31,13 @@ def calendar():
     except CalendarError as e:
         flash(str(e), "danger")
         view = None
+    voting = None
+    if view:
+        try:
+            voting = voting_service.get_voting(member_id, view.trip_id, current_app.config["VOTING_POLICY"])
+        except VotingError as e:
+            flash(str(e), "danger")
     user = g.user or ({"name": view.user_name} if view else None)
-    return render_template("calendar.html", view=view, form=DayForm(), range_form=RangeForm(), user=user)
+    return render_template("calendar.html", view=view, form=DayForm(), range_form=RangeForm(),
+                           vote_form=VoteForm(), voting=voting,
+                           vote_labels=voting_service.CATEGORIES, user=user)

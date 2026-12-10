@@ -1,0 +1,151 @@
+# Logika US-2: głosowanie na propozycje noclegów i atrakcji.
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Callable
+
+from sqlalchemy.exc import IntegrityError
+
+from app.repositories import calendar_repository as member_repo
+from app.repositories import voting_repository as repo
+
+ACCOMMODATION = "nocleg"
+ATTRACTION = "atrakcja"
+CATEGORIES = {ACCOMMODATION: "Noclegi", ATTRACTION: "Atrakcje"}
+
+ONE_PER_PROPOSAL = "jeden_na_propozycje"
+ONE_PER_CATEGORY = "jeden_na_kategorie"
+DEFAULT_POLICY = ONE_PER_PROPOSAL
+
+
+class VotingError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class VotingPolicy:
+    already_voted: Callable
+    message: str
+
+
+POLICIES = {
+    ONE_PER_PROPOSAL: VotingPolicy(
+        lambda member_id, event: repo.has_vote(member_id, event.id),
+        "Twój głos na tę propozycję jest już zapisany."),
+    ONE_PER_CATEGORY: VotingPolicy(
+        lambda member_id, event: repo.has_vote_in_category(member_id, event.trip_id, event.category),
+        "Twój głos w tej kategorii jest już zapisany."),
+}
+
+
+@dataclass
+class VoteResult:
+    trip_id: int
+    proposal_id: int
+    category: str
+    votes: int
+
+
+@dataclass
+class ProposalView:
+    id: int
+    name: str
+    description: str
+    location: str
+    category: str
+    votes: int
+    voted: bool
+    open: bool
+    deadline: str
+
+
+@dataclass
+class VotingView:
+    trip_id: int
+    trip_title: str
+    policy: str
+    open: bool
+    categories: dict
+
+
+def cast_vote(member_id, proposal_id, policy=DEFAULT_POLICY, now=None):
+    rule = get_policy(policy)
+    event = _get_proposal(proposal_id)
+    member = _get_member(member_id, event.trip_id)
+    if not is_open(event, now):
+        raise VotingError("Głosowanie na tę propozycję jest zamknięte.")
+
+    # blokada wiersza uczestnika: równoległe głosy tej samej osoby sprawdzane są po kolei
+    repo.lock_member(member.id)
+    if rule.already_voted(member.id, event):
+        repo.rollback()
+        raise VotingError(rule.message)
+    try:
+        repo.add_vote(member.id, event.id)
+    except IntegrityError:
+        repo.rollback()
+        raise VotingError(rule.message)
+    return VoteResult(trip_id=event.trip_id, proposal_id=event.id, category=event.category,
+                      votes=repo.count_votes(event.id))
+
+
+def withdraw_vote(member_id, proposal_id, now=None):
+    event = _get_proposal(proposal_id)
+    member = _get_member(member_id, event.trip_id)
+    if not is_open(event, now):
+        raise VotingError("Głosowanie na tę propozycję jest zamknięte.")
+    if not repo.delete_vote(member.id, event.id):
+        raise VotingError("Nie masz głosu na tę propozycję.")
+    return VoteResult(trip_id=event.trip_id, proposal_id=event.id, category=event.category,
+                      votes=repo.count_votes(event.id))
+
+
+def get_voting(member_id, trip_id=None, policy=DEFAULT_POLICY, now=None):
+    get_policy(policy)
+    member = _get_member(member_id, trip_id)
+    trip = member.trip
+    counts = repo.count_votes_by_event(trip.id)
+    mine = repo.voted_event_ids(member.id)
+
+    categories = {category: [] for category in CATEGORIES}
+    for event in repo.events_of_trip(trip.id, list(CATEGORIES)):
+        categories[event.category].append(ProposalView(
+            id=event.id,
+            name=event.name,
+            description=event.description,
+            location=event.location,
+            category=event.category,
+            votes=counts.get(event.id, 0),
+            voted=event.id in mine,
+            open=is_open(event, now),
+            deadline=event.voteDeadline.isoformat() if event.voteDeadline else None,
+        ))
+    return VotingView(trip_id=trip.id, trip_title=trip.title, policy=policy,
+                      open=any(p.open for proposals in categories.values() for p in proposals),
+                      categories=categories)
+
+
+def is_open(event, now=None):
+    return event.voteDeadline is None or (now or datetime.now()) < event.voteDeadline
+
+
+def get_policy(name):
+    try:
+        return POLICIES[name]
+    except KeyError:
+        raise ValueError(f"Nieznana metoda głosowania: {name}")
+
+
+def _get_proposal(proposal_id):
+    event = repo.get_event(proposal_id)
+    if event is None or event.category not in CATEGORIES:
+        raise VotingError("Nie ma takiej propozycji.")
+    return event
+
+
+def _get_member(member_id, trip_id=None):
+    member = member_repo.get_member(member_id) if member_id else None
+    if member is not None and trip_id is not None and member.trip_id != trip_id:
+        member = member_repo.get_membership(trip_id, member.user_id)
+    if member is None:
+        raise VotingError("Nie jesteś uczestnikiem tego wyjazdu.")
+    return member

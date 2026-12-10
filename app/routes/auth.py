@@ -24,7 +24,7 @@ def flash_errors(form):
 
 
 def log_in(user):
-    session.clear()  # nowa sesja po zalogowaniu
+    session.clear()
     session["user_id"] = user.id
 
 

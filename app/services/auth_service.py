@@ -1,4 +1,3 @@
-# Logika US-5: rejestracja i logowanie e-mailem i hasłem.
 from sqlalchemy.exc import IntegrityError
 
 from app.models import User
@@ -28,11 +27,10 @@ def register(name, email, password):
         raise AuthError("Konto z tym adresem e-mail już istnieje.")
 
     user = User(name=name, email=email)
-    user.set_password(password)  # NFR-4: w bazie tylko hash hasła
+    user.set_password(password)
     try:
         return repo.save(user)
     except IntegrityError:
-        # równoległa rejestracja tego samego e-maila (unikalność w bazie)
         repo.rollback()
         raise AuthError("Konto z tym adresem e-mail już istnieje.")
 
@@ -40,7 +38,6 @@ def register(name, email, password):
 def authenticate(email, password):
     user = repo.get_by_email(normalize_email(email))
     if user is None or not user.check_password(password or ""):
-        # ten sam komunikat, żeby nie zdradzać, czy konto istnieje
         raise AuthError("Nieprawidłowy e-mail lub hasło.")
     return user
 
@@ -50,6 +47,5 @@ def get_user(user_id):
 
 
 def default_member_id(user_id):
-    # pierwszy wyjazd użytkownika; konkretny wyjazd wybiera parametr ?wyjazd=
     member = repo.first_membership(user_id) if user_id else None
     return member.id if member else None
