@@ -1,227 +1,196 @@
-{% extends "base.html" %} {% block title %}Przegląd — TripForge{% endblock %} {%
-block content %} {% if view %}
-
-<section class="tf-trip-heading mb-4">
-    <div>
-        <div class="tf-eyebrow">
-            Wyjazd grupowy #{{ view.trip_id }} · Liczba osób: {{
-            view.members_count }}
-        </div>
-        <h1 class="tf-page-title">{{ view.trip_title }}</h1>
-    </div>
-    {% if view.trips|length > 1 %}
-    <nav class="tf-trip-switch" aria-label="Twoje wyjazdy">
-        {% for trip_id, trip_title in view.trips %}
-        <a
-            href="{{ url_for('main.calendar', wyjazd=trip_id) }}"
-            class="tf-badge {% if trip_id == view.trip_id %}tf-badge-success{% else %}tf-badge-pending{% endif %}"
-        >
-            {{ trip_title }}
-        </a>
-        {% endfor %}
-    </nav>
-    {% endif %}
-</section>
-
-<div class="row g-4">
-    <div class="col-12 col-lg-6">
-        <section class="card tf-card h-100">
-            <div class="card-body tf-card-body">
-                <div class="tf-card-heading">
-                    <h2>
-                        <span class="tf-month-change">
-                            <a
-                                href="{{ url_for('main.calendar', wyjazd=view.trip_id, rok=view.prev_month[0], miesiac=view.prev_month[1]) }}"
-                                >◀</a
-                            >
-                        </span>
-                        {{ view.month_label }}
-                        <span class="tf-month-change">
-                            <a
-                                href="{{ url_for('main.calendar', wyjazd=view.trip_id, rok=view.next_month[0], miesiac=view.next_month[1]) }}"
-                                >▶</a
-                            >
-                        </span>
-                    </h2>
-
-                    {% if view.approved_label %}
-                    <span class="tf-badge tf-badge-success">
-                        Zatwierdzono {{ view.approved_label }}
-                    </span>
-                    {% endif %}
+{% extends "base.html" %}
+{% block title %}Przegląd — TripForge{% endblock %}
+{% block content %}
+    {% if view %}
+        <section class="tf-trip-heading mb-4">
+            <div>
+                <div class="tf-eyebrow">
+                    Wyjazd grupowy #{{ view.trip_id }} · Liczba osób: {{ view.members_count }}
                 </div>
-
-                <div class="tf-calendar-weekdays">
-                    <span>Pn</span>
-                    <span>Wt</span>
-                    <span>Śr</span>
-                    <span>Cz</span>
-                    <span>Pt</span>
-                    <span>So</span>
-                    <span>Nd</span>
-                </div>
-
-                <div class="tf-calendar">
-                    {% for week in view.weeks %} {% for d in week %}
-                    <div
-                        class="tf-calendar-day {% if not d.in_month %}is-outside {% elif d.level == 'all' %}is-all {% elif d.level == 'most' %}is-partial is-most {% elif d.level %}is-partial {% endif %} {% if d.approved %}is-approved{% endif %} {% if d.mine %}is-mine{% endif %}"
-                        style="--share: {{ d.share }}"
-                        data-count="{{ d.available_count }}"
-                        title="{{ d.available_count }} z {{ view.members_count }} osób{% if d.mine %} (w tym Ty){% endif %}{% if d.names %}: {{ d.names|join(', ') }}{% endif %}"
-                    >
-                        {% if not d.in_month %}
-                        <span class="day-number">{{ d.day.day }}</span>
-                        {% elif view.locked or not d.in_window %}
-                        <span
-                            class="day-number {% if d.mine %}is-selected{% endif %}"
-                            >{{ d.day.day }}</span
-                        >
-                        {% if d.available_count %}<span class="tf-day-count"
-                            >{{ d.available_count }}/{{ view.members_count
-                            }}</span
-                        >{% endif %} {% else %}
-                        <form
-                            method="post"
-                            action="{{ url_for('calendar.toggle') }}"
-                            class="tf-calendar-form"
-                        >
-                            {{ form.csrf_token }}
-                            <input
-                                type="hidden"
-                                name="day"
-                                value="{{ d.day.isoformat() }}"
-                            />
-                            <input
-                                type="hidden"
-                                name="trip_id"
-                                value="{{ view.trip_id }}"
-                            />
-                            <button
-                                type="submit"
-                                class="tf-calendar-button {% if d.mine %}is-selected{% endif %}"
-                                aria-pressed="{{ 'true' if d.mine else 'false' }}"
-                                aria-label="{{ d.day.day }}: {{ d.available_count }} z {{ view.members_count }} osób{% if d.mine %}, jesteś dostępny{% endif %}"
-                            >
-                                {{ d.day.day }} {% if d.available_count %}<span
-                                    class="tf-day-count"
-                                    >{{ d.available_count }}/{{
-                                    view.members_count }}</span
-                                >{% endif %}
-                            </button>
-                        </form>
+                <h1 class="tf-page-title">{{ view.trip_title }}</h1>
+            </div>
+            {% if view.trips|length > 1 %}
+                <nav class="tf-trip-switch" aria-label="Twoje wyjazdy">
+                    {% for trip_id, trip_title in view.trips %}
+                        <a href="{{ url_for('main.calendar', wyjazd=trip_id) }}"
+                           class="tf-badge {% if trip_id == view.trip_id %}tf-badge-success{% else %}tf-badge-pending{% endif %}">
+                            {{ trip_title }}
+                        </a>
+                    {% endfor %}
+                </nav>
+            {% endif %}
+        </section>
+        <div class="row g-4 align-items-start">
+            <!-- LEWA STRONA: Kalendarz + Zatwierdź termin -->
+            <div class="col-12 col-lg-6">
+                <section class="card tf-card h-100">
+                    <div class="card-body tf-card-body">
+                        <div class="tf-card-heading">
+                            <h2>
+                                <span class="tf-month-change">
+                                    <a href="{{ url_for('main.calendar', wyjazd=view.trip_id, rok=view.prev_month[0], miesiac=view.prev_month[1]) }}">◀</a>
+                                </span>
+                                {{ view.month_label }}
+                                <span class="tf-month-change">
+                                    <a href="{{ url_for('main.calendar', wyjazd=view.trip_id, rok=view.next_month[0], miesiac=view.next_month[1]) }}">▶</a>
+                                </span>
+                            </h2>
+                            {% if view.approved_label %}
+                                <span class="tf-badge tf-badge-success">Zatwierdzono {{ view.approved_label }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="tf-calendar-weekdays">
+                            <span>Pn</span>
+                            <span>Wt</span>
+                            <span>Śr</span>
+                            <span>Cz</span>
+                            <span>Pt</span>
+                            <span>So</span>
+                            <span>Nd</span>
+                        </div>
+                        <div class="tf-calendar">
+                            {% for week in view.weeks %}
+                                {% for d in week %}
+                                    <div class="tf-calendar-day {% if not d.in_month %}is-outside{% elif d.level == 'all' %}is-all{% elif d.level == 'most' %}is-partial is-most{% elif d.level %}is-partial{% endif %}{% if d.approved %} is-approved{% endif %}{% if d.mine %} is-mine{% endif %}"
+                                         style="--share: {{ d.share }}"
+                                         data-count="{{ d.available_count }}"
+                                         title="{{ d.available_count }} z {{ view.members_count }} osób{% if d.mine %} (w tym Ty){% endif %}{% if d.names %}: {{ d.names|join(', ') }}{% endif %}">
+                                        {% if not d.in_month %}
+                                            <span class="day-number">{{ d.day.day }}</span>
+                                        {% elif view.locked or not d.in_window %}
+                                            <span class="day-number {% if d.mine %}is-selected{% endif %}">{{ d.day.day }}</span>
+                                            {% if d.available_count %}
+                                                <span class="tf-day-count">{{ d.available_count }}/{{ view.members_count }}</span>
+                                            {% endif %}
+                                        {% else %}
+                                            <form method="post"
+                                                  action="{{ url_for('calendar.toggle') }}"
+                                                  class="tf-calendar-form">
+                                                {{ form.csrf_token }}
+                                                <input type="hidden" name="day" value="{{ d.day.isoformat() }}" />
+                                                <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
+                                                <button type="submit"
+                                                        class="tf-calendar-button {% if d.mine %}is-selected{% endif %}"
+                                                        aria-pressed="{{ 'true' if d.mine else 'false' }}"
+                                                        aria-label="{{ d.day.day }}: {{ d.available_count }} z {{ view.members_count }} osób{% if d.mine %}, jesteś dostępny{% endif %}">
+                                                    {{ d.day.day }}
+                                                    {% if d.available_count %}
+                                                        <span class="tf-day-count">{{ d.available_count }}/{{ view.members_count }}</span>
+                                                    {% endif %}
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            {% endfor %}
+                        </div>
+                        <div class="tf-legend tf-calendar-legend">
+                            <span><i class="tf-legend-swatch is-mine"></i>Twoja dostępność</span>
+                            <span><i class="tf-legend-swatch is-partial"></i>Dostępni inni uczestnicy</span>
+                            <span><i class="tf-legend-swatch is-all"></i>Dostępni wszyscy</span>
+                            <span><span class="tf-day-count">2/{{ view.members_count }}</span> osób dostępnych</span>
+                        </div>
+                        {% if view.is_organizer and not view.locked %}
+                            <div class="tf-calendar-approve">
+                                <h2>Zatwierdź termin</h2>
+                                <form method="post"
+                                      action="{{ url_for('calendar.approve') }}"
+                                      class="tf-calendar-approve-form">
+                                    {{ range_form.csrf_token }}
+                                    <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
+                                    <div class="tf-inputs-group">
+                                        {{ range_form.start_date() }} <span>–</span> {{ range_form.end_date() }}
+                                    </div>
+                                    <button type="submit" class="tf-calendar-approve-button">Zatwierdź</button>
+                                </form>
+                            </div>
                         {% endif %}
                     </div>
-                    {% endfor %} {% endfor %}
-                </div>
-
-                <div class="tf-legend tf-calendar-legend">
-                    <span
-                        ><i class="tf-legend-swatch is-mine"></i>Twoja
-                        dostępność</span
-                    >
-                    <span
-                        ><i class="tf-legend-swatch is-partial"></i>Dostępni
-                        inni uczestnicy</span
-                    >
-                    <span
-                        ><i class="tf-legend-swatch is-all"></i>Dostępni
-                        wszyscy</span
-                    >
-                    <span
-                        ><span class="tf-day-count"
-                            >2/{{ view.members_count }}</span
-                        >
-                        osób dostępnych</span
-                    >
-                </div>
-
-                {% if view.is_organizer and not view.locked %}
-                <div class="tf-calendar-approve">
-                    <h2>Zatwierdź termin</h2>
-                    <form
-                        method="post"
-                        action="{{ url_for('calendar.approve') }}"
-                        class="tf-calendar-approve-form"
-                    >
-                        {{ range_form.csrf_token }}
-                        <input
-                            type="hidden"
-                            name="trip_id"
-                            value="{{ view.trip_id }}"
-                        />
-                        <div class="tf-inputs-group">
-                            {{ range_form.start_date() }} <span>–</span> {{
-                            range_form.end_date() }}
-                        </div>
-                        <button
-                            type="submit"
-                            class="tf-calendar-approve-button"
-                        >
-                            Zatwierdź
-                        </button>
-                    </form>
-                </div>
-                {% endif %}
+                </section>
             </div>
-        </section>
-    </div>
-
-    {% if voting %}
-    <div class="col-12 col-lg-6">
-        <section>
-            <h2>Głosowanie</h2>
-            {% if voting.open %}
-            <p>Głosowanie otwarte</p>
-            {% elif voting.categories.values()|map('length')|sum %}
-            <p>Głosowanie zamknięte</p>
+            <!-- PRAWA STRONA: Głosowanie -->
+            {% if voting %}
+                <div class="col-12 col-lg-6">
+                    <section class="tf-card tf-voting-card">
+                        <div class="tf-card-body">
+                            <div class="tf-card-heading tf-voting-heading">
+                                <h2>Głosowanie</h2>
+                                {% if voting.open %}
+                                    <span class="tf-badge tf-badge-success">Głosowanie otwarte</span>
+                                {% elif voting.categories.values()|map("length")|sum %}
+                                    <span class="tf-badge tf-badge-pending">Głosowanie zamknięte</span>
+                                {% endif %}
+                            </div>
+                            {% for category, label in vote_labels.items() %}
+                                <div class="tf-voting-category">
+                                    <h3 class="tf-voting-category-title">{{ label }}</h3>
+                                    <ul class="tf-voting-list">
+                                        {% for p in voting.categories[category] %}
+                                            <li class="tf-voting-item {% if p.voted %}is-voted{% endif %}">
+                                                <div class="tf-voting-item-main">
+                                                    <div class="tf-voting-item-title">
+                                                        <strong>{{ p.name }}</strong>
+                                                        {% if p.location %}
+                                                            <span class="tf-voting-location">({{ p.location }})</span>
+                                                        {% endif %}
+                                                    </div>
+                                                    <div class="tf-voting-meta">
+                                                        <span class="tf-voting-votes">Głosy: <strong>{{ p.votes }}</strong></span>
+                                                        {% if p.voted %}
+                                                            <span class="tf-voting-tag is-mine">Twój głos</span>
+                                                        {% elif not p.open %}
+                                                            <span class="tf-voting-tag is-closed">Głosowanie zamknięte</span>
+                                                        {% endif %}
+                                                    </div>
+                                                </div>
+                                                <div class="tf-voting-actions">
+                                                    {% if p.voted and p.open %}
+                                                        <form method="post"
+                                                              action="{{ url_for('voting.withdraw', proposal_id=p.id) }}"
+                                                              class="tf-voting-form">
+                                                            {{ vote_form.csrf_token }}
+                                                            <input type="hidden"
+                                                                   name="trip_id"
+                                                                   value="{{ view.trip_id }}" />
+                                                            <button type="submit"
+                                                                    class="tf-btn-vote tf-btn-withdraw">Wycofaj głos</button>
+                                                        </form>
+                                                    {% elif p.open %}
+                                                        <form method="post"
+                                                              action="{{ url_for('voting.vote', proposal_id=p.id) }}"
+                                                              class="tf-voting-form">
+                                                            {{ vote_form.csrf_token }}
+                                                            <input type="hidden"
+                                                                   name="trip_id"
+                                                                   value="{{ view.trip_id }}" />
+                                                            <button type="submit"
+                                                                    class="tf-btn-vote tf-btn-cast">Głosuj</button>
+                                                        </form>
+                                                    {% endif %}
+                                                </div>
+                                            </li>
+                                        {% else %}
+                                            <li class="tf-voting-empty">Brak propozycji.</li>
+                                        {% endfor %}
+                                    </ul>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </section>
+                </div>
             {% endif %}
-
-            {% for category, label in vote_labels.items() %}
-            <h3>{{ label }}</h3>
-            <ul>
-                {% for p in voting.categories[category] %}
-                <li>
-                    <strong>{{ p.name }}</strong>
-                    {% if p.location %}({{ p.location }}){% endif %}
-                    – głosy: {{ p.votes }}
-                    {% if p.voted %}
-                    – Twój głos
-                    {% if p.open %}
-                    <form method="post" action="{{ url_for('voting.withdraw', proposal_id=p.id) }}">
-                        {{ vote_form.csrf_token }}
-                        <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
-                        <button type="submit">Wycofaj głos</button>
-                    </form>
-                    {% endif %}
-                    {% elif p.open %}
-                    <form method="post" action="{{ url_for('voting.vote', proposal_id=p.id) }}">
-                        {{ vote_form.csrf_token }}
-                        <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
-                        <button type="submit">Głosuj</button>
-                    </form>
-                    {% else %}
-                    – głosowanie zamknięte
-                    {% endif %}
-                </li>
-                {% else %}
-                <li>Brak propozycji.</li>
-                {% endfor %}
-            </ul>
-            {% endfor %}
-        </section>
-    </div>
+        </div>
+    {% elif g.user %}
+        <p>Nie należysz jeszcze do żadnego wyjazdu.</p>
+    {% else %}
+        <p>
+            Wybierz uczestnika: <a href="/jako/1">/jako/1</a>,
+            <a href="/jako/2">/jako/2</a>, <a href="/jako/3">/jako/3</a> (tymczasowo, do
+            czasu logowania).
+        </p>
+        <p>
+            <a href="{{ url_for('auth.login') }}">Zaloguj się</a> albo
+            <a href="{{ url_for('auth.register') }}">załóż konto</a>.
+        </p>
     {% endif %}
-</div>
-{% elif g.user %}
-<p>Nie należysz jeszcze do żadnego wyjazdu.</p>
-{% else %}
-<p>
-    Wybierz uczestnika: <a href="/jako/1">/jako/1</a>,
-    <a href="/jako/2">/jako/2</a>, <a href="/jako/3">/jako/3</a> (tymczasowo, do
-    czasu logowania).
-</p>
-<p>
-    <a href="{{ url_for('auth.login') }}">Zaloguj się</a> albo
-    <a href="{{ url_for('auth.register') }}">załóż konto</a>.
-</p>
-{% endif %} {% endblock %}
+{% endblock %}

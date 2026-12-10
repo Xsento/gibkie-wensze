@@ -1140,3 +1140,171 @@ body.tf-login-page {
         padding: 28px 18px 20px;
     }
 }
+
+/* =========================================================
+   GŁOSOWANIE (PRAWY GÓRNY RÓG)
+   ========================================================= */
+.tf-voting-heading {
+    margin-bottom: 18px;
+}
+
+.tf-voting-category + .tf-voting-category {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--tf-border);
+}
+
+.tf-voting-category-title {
+    margin-bottom: 10px !important;
+    color: var(--tf-text);
+    font-size: 14px !important;
+    font-weight: 700 !important;
+}
+
+.tf-voting-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.tf-voting-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--tf-border);
+    border-radius: var(--tf-radius-control);
+    background: var(--tf-surface);
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+.tf-voting-item:hover {
+    border-color: color-mix(in srgb, var(--tf-navy) 22%, var(--tf-border));
+    box-shadow: var(--tf-shadow-sm);
+}
+
+.tf-voting-item.is-voted {
+    border-color: color-mix(in srgb, var(--tf-orange) 45%, var(--tf-border));
+    background: color-mix(in srgb, var(--tf-orange) 4%, var(--tf-surface));
+}
+
+.tf-voting-item-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.tf-voting-item-title {
+    color: var(--tf-text);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.tf-voting-location {
+    color: var(--tf-muted);
+    font-size: 12px;
+    margin-left: 4px;
+}
+
+.tf-voting-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--tf-text-secondary);
+}
+
+.tf-voting-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--tf-radius-pill);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.tf-voting-tag.is-mine {
+    background: color-mix(in srgb, var(--tf-orange) 14%, var(--tf-surface));
+    color: var(--tf-orange-hover);
+}
+
+.tf-voting-tag.is-closed {
+    background: var(--tf-surface-subtle);
+    color: var(--tf-muted);
+}
+
+.tf-voting-actions {
+    flex-shrink: 0;
+}
+
+.tf-voting-form {
+    margin: 0;
+}
+
+.tf-btn-vote {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 14px;
+    border-radius: var(--tf-radius-control);
+    font-family: var(--tf-font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease;
+}
+
+.tf-btn-cast {
+    border: 1px solid var(--tf-orange);
+    background: var(--tf-orange);
+    color: #ffffff;
+}
+
+.tf-btn-cast:hover {
+    border-color: var(--tf-orange-hover);
+    background: var(--tf-orange-hover);
+}
+
+.tf-btn-withdraw {
+    border: 1px solid var(--tf-border);
+    background: var(--tf-surface-subtle);
+    color: var(--tf-text);
+}
+
+.tf-btn-withdraw:hover {
+    border-color: color-mix(in srgb, var(--tf-orange) 40%, var(--tf-border));
+    background: color-mix(in srgb, var(--tf-orange) 10%, var(--tf-surface));
+    color: var(--tf-orange-hover);
+}
+
+.tf-voting-empty {
+    padding: 10px 12px;
+    border-radius: var(--tf-radius-control);
+    background: var(--tf-surface-subtle);
+    color: var(--tf-muted);
+    font-size: 12px;
+}
+
+@media (max-width: 575.98px) {
+    .tf-voting-item {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .tf-voting-actions {
+        display: flex;
+        justify-content: flex-end;
+    }
+}
