@@ -1,4 +1,4 @@
-# Logika US-2: głosowanie na propozycje noclegów i atrakcji.
+# Logika US-2: głosowanie na propozycje noclegów, atrakcji i kategorii dodanych przez grupę.
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable
@@ -11,6 +11,7 @@ from app.repositories import voting_repository as repo
 ACCOMMODATION = "nocleg"
 ATTRACTION = "atrakcja"
 CATEGORIES = {ACCOMMODATION: "Noclegi", ATTRACTION: "Atrakcje"}
+MAX_CATEGORY_LENGTH = 32
 
 ONE_PER_PROPOSAL = "jeden_na_propozycje"
 ONE_PER_CATEGORY = "jeden_na_kategorie"
@@ -64,6 +65,7 @@ class VotingView:
     trip_title: str
     policy: str
     open: bool
+    labels: dict
     categories: dict
 
 
@@ -106,8 +108,9 @@ def get_voting(member_id, trip_id=None, policy=DEFAULT_POLICY, now=None):
     counts = repo.count_votes_by_event(trip.id)
     mine = repo.voted_event_ids(member.id)
 
-    categories = {category: [] for category in CATEGORIES}
-    for event in repo.events_of_trip(trip.id, list(CATEGORIES)):
+    labels = categories_of_trip(trip.id)
+    categories = {category: [] for category in labels}
+    for event in repo.events_of_trip(trip.id, list(labels)):
         categories[event.category].append(ProposalView(
             id=event.id,
             name=event.name,
@@ -121,7 +124,30 @@ def get_voting(member_id, trip_id=None, policy=DEFAULT_POLICY, now=None):
         ))
     return VotingView(trip_id=trip.id, trip_title=trip.title, policy=policy,
                       open=any(p.open for proposals in categories.values() for p in proposals),
-                      categories=categories)
+                      labels=labels, categories=categories)
+
+
+def create_category(member_id, trip_id, name):
+    member = _get_member(member_id, trip_id)
+    name = (name or "").strip()
+    if not name:
+        raise VotingError("Podaj nazwę kategorii.")
+    if len(name) > MAX_CATEGORY_LENGTH:
+        raise VotingError(f"Nazwa kategorii może mieć najwyżej {MAX_CATEGORY_LENGTH} znaków.")
+    taken = {text.casefold() for item in categories_of_trip(member.trip_id).items() for text in item}
+    if name.casefold() in taken:
+        raise VotingError("Taka kategoria już istnieje.")
+    try:
+        return repo.add_category(member.trip_id, name)
+    except IntegrityError:
+        repo.rollback()
+        raise VotingError("Taka kategoria już istnieje.")
+
+
+def categories_of_trip(trip_id):
+    labels = dict(CATEGORIES)
+    labels.update((category.name, category.name) for category in repo.categories_of_trip(trip_id))
+    return labels
 
 
 def is_open(event, now=None):
@@ -137,7 +163,7 @@ def get_policy(name):
 
 def _get_proposal(proposal_id):
     event = repo.get_event(proposal_id)
-    if event is None or event.category not in CATEGORIES:
+    if event is None or event.category not in categories_of_trip(event.trip_id):
         raise VotingError("Nie ma takiej propozycji.")
     return event
 

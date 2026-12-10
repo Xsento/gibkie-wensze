@@ -1,5 +1,7 @@
 import os
 from flask import Flask
+from flask_wtf.csrf import generate_csrf
+
 from app.extensions import db
 
 def create_app(test_config=None):
@@ -17,6 +19,7 @@ def create_app(test_config=None):
     app.config.setdefault("ALLOW_ACT_AS", bool(app.config.get("TESTING")) or os.getenv("ALLOW_ACT_AS") == "1")
 
     db.init_app(app)
+    app.jinja_env.globals["csrf_token"] = generate_csrf
 
     with app.app_context():
         from app import models

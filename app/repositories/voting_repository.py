@@ -1,7 +1,7 @@
 from sqlalchemy import func, select
 
 from app.extensions import db
-from app.models import Event, EventVote, TripMember
+from app.models import Event, EventCategory, EventVote, TripMember
 
 
 def get_event(event_id):
@@ -13,6 +13,17 @@ def events_of_trip(trip_id, categories):
             .filter(Event.trip_id == trip_id, Event.category.in_(categories))
             .order_by(Event.name, Event.id)
             .all())
+
+
+def categories_of_trip(trip_id):
+    return EventCategory.query.filter_by(trip_id=trip_id).order_by(EventCategory.id).all()
+
+
+def add_category(trip_id, name):
+    category = EventCategory(trip_id=trip_id, name=name)
+    db.session.add(category)
+    db.session.commit()
+    return category
 
 
 def lock_member(member_id):

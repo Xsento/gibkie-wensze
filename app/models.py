@@ -31,6 +31,7 @@ class Trip(db.Model):
 
     members = db.relationship('TripMember', backref='trip', lazy=True, cascade='all, delete-orphan')
     events = db.relationship('Event', backref='trip', lazy=True, cascade='all, delete-orphan')
+    categories = db.relationship('EventCategory', backref='trip', lazy=True, cascade='all, delete-orphan')
 
 
 class TripMember(db.Model):
@@ -93,4 +94,16 @@ class EventVote(db.Model):
 
     __table_args__ = (
         UniqueConstraint('trip_member_id', 'event_id', name='uq_member_event'),
+    )
+
+
+class EventCategory(db.Model):
+    __tablename__ = 'event_categories'
+
+    id = db.Column(db.Integer, primary_key=True)
+    trip_id = db.Column(db.Integer, db.ForeignKey('trips.id', ondelete='CASCADE'), nullable=False)
+    name = db.Column(db.String(32), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint('trip_id', 'name', name='uq_trip_category_name'),
     )

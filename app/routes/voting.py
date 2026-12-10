@@ -1,6 +1,6 @@
 from flask import Blueprint, current_app, flash, g, redirect, request, url_for
 
-from app.forms import VoteForm
+from app.forms import CategoryForm, VoteForm
 from app.routes.calendar import current_member_id, flash_errors
 from app.services import voting_service
 from app.services.voting_service import VotingError
@@ -44,3 +44,18 @@ def vote(proposal_id):
 def withdraw(proposal_id):
     return handle_vote(lambda: voting_service.withdraw_vote(current_member_id(), proposal_id),
                        "Głos został wycofany.")
+
+
+@bp.route("/kategorie", methods=["POST"])
+def add_category():
+    if not g.user and not current_app.config["ALLOW_ACT_AS"]:
+        return redirect(url_for("auth.login"))
+    form = CategoryForm()
+    if form.validate_on_submit():
+        try:
+            category = voting_service.create_category(current_member_id(), form.trip_id.data, form.name.data)
+            flash(f"Dodano kategorię „{category.name}”.", "success")
+        except VotingError as e:
+            flash(str(e), "danger")
+    flash_errors(form)
+    return back_to(form.trip_id.data)

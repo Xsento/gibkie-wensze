@@ -1308,3 +1308,26 @@ body.tf-login-page {
         justify-content: flex-end;
     }
 }
+
+.tf-voting-category-form {
+    display: flex;
+    gap: 8px;
+}
+
+.tf-voting-category-form input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--tf-border);
+    border-radius: var(--tf-radius-control);
+    background: var(--tf-surface);
+    color: var(--tf-text);
+    font-family: var(--tf-font-sans);
+    font-size: 13px;
+    outline: none;
+}
+
+.tf-voting-category-form input[type="text"]:focus {
+    border-color: var(--tf-contrast);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-contrast) 14%, transparent);
+}

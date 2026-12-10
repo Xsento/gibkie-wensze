@@ -8,7 +8,7 @@ from flask import template_rendered
 
 from app import create_app
 from app.extensions import db
-from app.models import Event, EventVote, User
+from app.models import Event, EventCategory, EventVote, User
 from app.services import calendar_service
 from app.services.voting_service import ACCOMMODATION, ATTRACTION, ONE_PER_CATEGORY
 
@@ -260,7 +260,7 @@ def test_trip_tab_html_lists_proposals_with_counts_and_vote_buttons(app):
     page = tomasz.get(f"/calendar?wyjazd={TRIP_A}").get_data(as_text=True)
 
     assert "Głosowanie" in page and "Noclegi" in page and "Atrakcje" in page
-    assert "Hotel Tatry" in page and "głosy: 1" in page and "Twój głos" in page
+    assert "Hotel Tatry" in page and "Głosy: <strong>1</strong>" in page and "Twój głos" in page
     assert f'action="/glosowanie/{HOSTEL}"' in page
     assert f'action="/glosowanie/{HOTEL}"' not in page
     assert f'action="/glosowanie/{CLOSED}"' not in page
@@ -355,3 +355,108 @@ def test_concurrent_withdrawals_remove_vote_once(app):
 
     assert sum("Głos został wycofany." in page for page in pages) == 1
     assert votes_in_db(app, HOTEL) == 0
+
+
+def add_category(client, name, trip_id=TRIP_A):
+    return client.post("/glosowanie/kategorie", data={"name": name, "trip_id": trip_id}, follow_redirects=True)
+
+
+def test_member_creates_category_shown_in_trip_tab(app):
+    tomasz = client_of(app, "Tomasz")
+
+    response = add_category(tomasz, "Restauracje")
+
+    page = response.get_data(as_text=True)
+    assert "Dodano kategorię „Restauracje”." in page
+    assert '<h3 class="tf-voting-category-title">Restauracje</h3>' in page
+    voting = trip_tab(app, tomasz)
+    assert list(voting.labels) == [ACCOMMODATION, ATTRACTION, "Restauracje"]
+    assert voting.categories["Restauracje"] == []
+    with app.app_context():
+        assert EventCategory.query.filter_by(trip_id=TRIP_A, name="Restauracje").count() == 1
+
+
+def test_category_of_one_trip_is_not_visible_in_another(app):
+    add_category(client_of(app, "Tomasz"), "Restauracje")
+
+    assert "Restauracje" not in trip_tab(app, client_of(app, "Ola"), TRIP_B).labels
+
+
+def test_votes_in_new_category_are_counted_separately(app):
+    add_category(client_of(app, "Tomasz"), "Restauracje")
+    with app.app_context():
+        db.session.add(Event(trip_id=TRIP_A, name="Karczma", category="Restauracje"))
+        db.session.commit()
+        restaurant = Event.query.filter_by(name="Karczma").one().id
+    tomasz = client_of(app, "Tomasz")
+
+    vote(tomasz, restaurant)
+    vote(tomasz, HOTEL)
+
+    voting = trip_tab(app, tomasz)
+    assert counts(voting, "Restauracje") == {restaurant: 1}
+    assert counts(voting, ACCOMMODATION) == {HOTEL: 1, HOSTEL: 0}
+    assert counts(voting, ATTRACTION) == {MUSEUM: 0, CLOSED: 0}
+
+
+def test_duplicate_category_is_rejected(app):
+    tomasz = client_of(app, "Tomasz")
+    add_category(tomasz, "Restauracje")
+
+    response = add_category(client_of(app, "Pawel"), "restauracje")
+
+    assert "Taka kategoria już istnieje." in response.get_data(as_text=True)
+    with app.app_context():
+        assert EventCategory.query.count() == 1
+
+
+def test_empty_category_name_is_rejected(app):
+    response = add_category(client_of(app, "Tomasz"), "")
+
+    assert "Podaj nazwę kategorii." in response.get_data(as_text=True)
+    with app.app_context():
+        assert EventCategory.query.count() == 0
+
+
+def test_user_outside_group_cannot_create_category(app):
+    response = add_category(client_of(app, "Ola"), "Restauracje", TRIP_A)
+
+    assert "Nie jesteś uczestnikiem tego wyjazdu." in response.get_data(as_text=True)
+    with app.app_context():
+        assert EventCategory.query.count() == 0
+
+
+def test_not_logged_in_user_cannot_create_category(app):
+    response = app.test_client().post("/glosowanie/kategorie", data={"name": "Restauracje", "trip_id": TRIP_A})
+
+    assert "/login" in response.headers["Location"]
+
+
+def test_category_form_requires_csrf_token(db_uri):
+    app = make_app(db_uri, WTF_CSRF_ENABLED=True)
+    client = app.test_client()
+    with app.app_context():
+        user_id = User.query.filter_by(name="Tomasz").one().id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+
+    add_category(client, "Restauracje")
+
+    with app.app_context():
+        assert EventCategory.query.count() == 0
+
+
+def test_every_trip_tab_page_has_csrf_token(db_uri):
+    app = make_app(db_uri, WTF_CSRF_ENABLED=True)
+    client = app.test_client()
+    with app.app_context():
+        user_id = User.query.filter_by(name="Tomasz").one().id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+
+    not_member_page = client.get(f"/calendar?wyjazd={TRIP_B}").get_data(as_text=True)
+    token = not_member_page.split('<meta name="csrf-token" content="')[1].split('"')[0]
+    response = client.post(f"/glosowanie/{HOTEL}", data={"csrf_token": token, "trip_id": TRIP_A},
+                           follow_redirects=True)
+
+    assert "Głos został zapisany." in response.get_data(as_text=True)

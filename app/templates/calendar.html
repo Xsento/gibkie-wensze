@@ -21,7 +21,7 @@
             {% endif %}
         </section>
         <div class="row g-4 align-items-start">
-            <!-- LEWA STRONA: Kalendarz + Zatwierdź termin -->
+            <!-- LEWA STRONA: Kalendarz i zatwierdzanie terminu -->
             <div class="col-12 col-lg-6">
                 <section class="card tf-card h-100">
                     <div class="card-body tf-card-body">
@@ -121,7 +121,7 @@
                                     <span class="tf-badge tf-badge-pending">Głosowanie zamknięte</span>
                                 {% endif %}
                             </div>
-                            {% for category, label in vote_labels.items() %}
+                            {% for category, label in voting.labels.items() %}
                                 <div class="tf-voting-category">
                                     <h3 class="tf-voting-category-title">{{ label }}</h3>
                                     <ul class="tf-voting-list">
@@ -175,6 +175,18 @@
                                     </ul>
                                 </div>
                             {% endfor %}
+
+                            <div class="tf-voting-category">
+                                <h3 class="tf-voting-category-title">Nowa kategoria</h3>
+                                <form method="post"
+                                      action="{{ url_for('voting.add_category') }}"
+                                      class="tf-voting-category-form">
+                                    {{ category_form.csrf_token }}
+                                    <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
+                                    {{ category_form.name(placeholder="np. Restauracje", maxlength=32) }}
+                                    <button type="submit" class="tf-btn-vote tf-btn-cast">Dodaj kategorię</button>
+                                </form>
+                            </div>
                         </div>
                     </section>
                 </div>

@@ -31,6 +31,15 @@ class FakeVotingRepo:
         self.events = {e.id: e for e in events}
         self.votes = set()
         self.locked = []
+        self.categories = []
+
+    def categories_of_trip(self, trip_id):
+        return [c for c in self.categories if c.trip_id == trip_id]
+
+    def add_category(self, trip_id, name):
+        category = SimpleNamespace(trip_id=trip_id, name=name)
+        self.categories.append(category)
+        return category
 
     def get_event(self, event_id):
         return self.events.get(event_id)
@@ -338,3 +347,56 @@ def test_user_outside_group_cannot_withdraw_votes(repo):
         withdraw(OUTSIDER, HOTEL)
 
     assert repo.count_votes(HOTEL) == 1
+
+
+def test_member_creates_category_for_own_trip(repo):
+    category = voting_service.create_category(ANNA, TRIP_A, "  Restauracje ")
+
+    assert category.name == "Restauracje" and category.trip_id == TRIP_A
+    assert voting_service.categories_of_trip(TRIP_A) == {ACCOMMODATION: "Noclegi", ATTRACTION: "Atrakcje",
+                                                         "Restauracje": "Restauracje"}
+    assert "Restauracje" not in voting_service.categories_of_trip(TRIP_B)
+
+
+def test_new_category_appears_in_voting_view(repo):
+    voting_service.create_category(ANNA, TRIP_A, "Restauracje")
+    repo.events[60] = event(60, TRIP_A, "Restauracje")
+
+    view = voting_service.get_voting(ANNA, TRIP_A, now=NOW)
+
+    assert view.labels["Restauracje"] == "Restauracje"
+    assert [p.id for p in view.categories["Restauracje"]] == [60]
+    assert vote(ANNA, 60).category == "Restauracje"
+
+
+@pytest.mark.parametrize("name", ["", "   ", None])
+def test_category_name_is_required(repo, name):
+    with pytest.raises(VotingError) as e:
+        voting_service.create_category(ANNA, TRIP_A, name)
+
+    assert str(e.value) == "Podaj nazwę kategorii."
+    assert repo.categories == []
+
+
+def test_category_name_length_is_limited(repo):
+    with pytest.raises(VotingError):
+        voting_service.create_category(ANNA, TRIP_A, "x" * 33)
+
+
+@pytest.mark.parametrize("name", ["nocleg", "Atrakcje", "NOCLEGI", "restauracje"])
+def test_duplicate_category_is_rejected(repo, name):
+    voting_service.create_category(ANNA, TRIP_A, "Restauracje")
+
+    with pytest.raises(VotingError) as e:
+        voting_service.create_category(BARTEK, TRIP_A, name)
+
+    assert str(e.value) == "Taka kategoria już istnieje."
+    assert len(repo.categories) == 1
+
+
+def test_user_outside_group_cannot_create_category(repo):
+    with pytest.raises(VotingError) as e:
+        voting_service.create_category(OUTSIDER, TRIP_A, "Restauracje")
+
+    assert str(e.value) == "Nie jesteś uczestnikiem tego wyjazdu."
+    assert repo.categories == []
