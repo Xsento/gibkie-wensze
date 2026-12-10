@@ -1356,7 +1356,7 @@ body.tf-login-page {
 }
 
 .tf-voting-add {
-    margin-top: 20px;
+    margin-top: 10px;
 }
 
 .tf-voting-add summary {
@@ -1404,10 +1404,6 @@ body.tf-login-page {
 .tf-voting-add-form input[type="text"]:focus {
     border-color: var(--tf-contrast);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-contrast) 14%, transparent);
-}
-
-.tf-voting-add-category {
-    flex: 0 1 160px;
 }
 
 .tf-voting-add-name {

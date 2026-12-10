@@ -415,8 +415,8 @@ def test_user_outside_group_cannot_create_category(repo):
     assert repo.categories == []
 
 
-def test_member_adds_proposal_by_name_to_default_category(repo):
-    proposal = voting_service.add_proposal(BARTEK, TRIP_A, "  Hotel Kasprowy ")
+def test_member_adds_proposal_by_name_to_chosen_category(repo):
+    proposal = voting_service.add_proposal(BARTEK, TRIP_A, "  Hotel Kasprowy ", ACCOMMODATION)
 
     assert proposal.name == "Hotel Kasprowy" and proposal.category == ACCOMMODATION
     assert proposal.description is None
@@ -427,7 +427,7 @@ def test_member_adds_proposal_by_name_to_default_category(repo):
 def test_member_adds_proposal_from_link(repo):
     link = "https://www.booking.com/hotel/pl/tatry.html?checkin=2027-01-10"
 
-    proposal = voting_service.add_proposal(BARTEK, TRIP_A, link, "Atrakcje")
+    proposal = voting_service.add_proposal(BARTEK, TRIP_A, link, ATTRACTION)
 
     assert proposal.name == "www.booking.com/hotel/pl/tatry.html"
     assert proposal.description == link and proposal.category == ATTRACTION
@@ -437,42 +437,50 @@ def test_member_adds_proposal_from_link(repo):
 
 
 def test_long_link_name_is_shortened(repo):
-    proposal = voting_service.add_proposal(BARTEK, TRIP_A, "https://example.com/" + "a" * 200)
+    proposal = voting_service.add_proposal(BARTEK, TRIP_A, "https://example.com/" + "a" * 200, ACCOMMODATION)
 
     assert len(proposal.name) == voting_service.MAX_PROPOSAL_NAME_LENGTH and proposal.name.endswith("…")
 
 
-@pytest.mark.parametrize("category, expected", [("nocleg", ACCOMMODATION), ("NOCLEGI", ACCOMMODATION),
-                                                ("atrakcje", ATTRACTION), ("", ACCOMMODATION)])
-def test_proposal_category_matches_existing_categories(repo, category, expected):
-    assert voting_service.add_proposal(BARTEK, TRIP_A, f"Propozycja {category}", category).category == expected
+def test_proposal_is_added_to_custom_category(repo):
+    voting_service.create_category(BARTEK, TRIP_A, "Restauracje")
 
-
-def test_proposal_with_new_category_creates_it(repo):
     proposal = voting_service.add_proposal(BARTEK, TRIP_A, "Karczma", "Restauracje")
 
-    assert proposal.category == "Restauracje"
-    assert "Restauracje" in voting_service.categories_of_trip(TRIP_A)
+    view = voting_service.get_voting(BARTEK, TRIP_A, now=NOW)
+    assert [p.id for p in view.categories["Restauracje"]] == [proposal.id]
+    assert all(p.id != proposal.id for p in view.categories[ACCOMMODATION] + view.categories[ATTRACTION])
+
+
+@pytest.mark.parametrize("category", ["Restauracje", "Noclegi", "", None])
+def test_proposal_needs_existing_category(repo, category):
+    count = len(repo.events)
+
+    with pytest.raises(VotingError) as e:
+        voting_service.add_proposal(BARTEK, TRIP_A, "Karczma", category)
+
+    assert str(e.value) == "Nie ma takiej kategorii."
+    assert len(repo.events) == count and repo.categories == []
 
 
 @pytest.mark.parametrize("text", ["", "   ", None])
 def test_proposal_needs_name_or_link(repo, text):
     with pytest.raises(VotingError) as e:
-        voting_service.add_proposal(BARTEK, TRIP_A, text)
+        voting_service.add_proposal(BARTEK, TRIP_A, text, ACCOMMODATION)
 
     assert str(e.value) == "Podaj nazwę propozycji albo wklej link."
 
 
 def test_too_long_proposal_name_is_rejected(repo):
     with pytest.raises(VotingError):
-        voting_service.add_proposal(BARTEK, TRIP_A, "x" * 81)
+        voting_service.add_proposal(BARTEK, TRIP_A, "x" * 81, ACCOMMODATION)
 
 
 def test_duplicate_proposal_is_rejected(repo):
-    voting_service.add_proposal(BARTEK, TRIP_A, "Hotel Kasprowy")
+    voting_service.add_proposal(BARTEK, TRIP_A, "Hotel Kasprowy", ACCOMMODATION)
 
     with pytest.raises(VotingError) as e:
-        voting_service.add_proposal(ANNA, TRIP_A, "Hotel Kasprowy")
+        voting_service.add_proposal(ANNA, TRIP_A, "Hotel Kasprowy", ATTRACTION)
 
     assert str(e.value) == "Taka propozycja już istnieje."
 
@@ -481,7 +489,7 @@ def test_user_outside_group_cannot_add_proposal(repo):
     count = len(repo.events)
 
     with pytest.raises(VotingError):
-        voting_service.add_proposal(OUTSIDER, TRIP_A, "Hotel Kasprowy")
+        voting_service.add_proposal(OUTSIDER, TRIP_A, "Hotel Kasprowy", ACCOMMODATION)
 
     assert len(repo.events) == count
 

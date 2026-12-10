@@ -191,32 +191,27 @@
                                             <li class="tf-voting-empty">Brak propozycji.</li>
                                         {% endfor %}
                                     </ul>
+                                    <details class="tf-voting-add">
+                                        <summary>+ Dodaj propozycję (wklej link)</summary>
+                                        <form method="post"
+                                              action="{{ url_for('voting.add_proposal') }}"
+                                              class="tf-voting-add-form">
+                                            {{ proposal_form.csrf_token }}
+                                            <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
+                                            <input type="hidden" name="category" value="{{ category }}" />
+                                            {{ proposal_form.name(id="proposal-name-" ~ loop.index, placeholder="Wpisz nazwę lub wklej link",
+                                                                  maxlength=500, class="tf-voting-add-name",
+                                                                  **{"aria-label": "Nowa propozycja: " ~ label}) }}
+                                            <button type="submit" class="tf-btn-vote tf-btn-cast">Dodaj</button>
+                                            <button type="button"
+                                                    class="tf-btn-delete"
+                                                    aria-label="Anuluj"
+                                                    onclick="this.closest('details').open = false">×</button>
+                                        </form>
+                                    </details>
                                 </div>
                             {% endfor %}
 
-                            <details class="tf-voting-add">
-                                <summary>+ Dodaj propozycję (wklej link)</summary>
-                                <form method="post"
-                                      action="{{ url_for('voting.add_proposal') }}"
-                                      class="tf-voting-add-form">
-                                    {{ proposal_form.csrf_token }}
-                                    <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
-                                    {{ proposal_form.category(id="proposal-category", placeholder="Kategoria (opcjonalnie)", maxlength=32,
-                                                              list="tf-voting-categories", class="tf-voting-add-category") }}
-                                    <datalist id="tf-voting-categories">
-                                        {% for label in voting.labels.values() %}
-                                            <option value="{{ label }}"></option>
-                                        {% endfor %}
-                                    </datalist>
-                                    {{ proposal_form.name(id="proposal-name", placeholder="Wpisz nazwę lub wklej link", maxlength=500,
-                                                          class="tf-voting-add-name") }}
-                                    <button type="submit" class="tf-btn-vote tf-btn-cast">Dodaj</button>
-                                    <button type="button"
-                                            class="tf-btn-delete"
-                                            aria-label="Anuluj"
-                                            onclick="this.closest('details').open = false">×</button>
-                                </form>
-                            </details>
 
                             <div class="tf-voting-category">
                                 <h3 class="tf-voting-category-title">Nowa kategoria</h3>

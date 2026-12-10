@@ -1,5 +1,5 @@
 from flask_wtf import FlaskForm
-from wtforms import DateField, EmailField, IntegerField, PasswordField, StringField
+from wtforms import DateField, EmailField, HiddenField, IntegerField, PasswordField, StringField
 from wtforms.validators import EqualTo, InputRequired, Length, Optional
 
 
@@ -34,7 +34,7 @@ class VoteForm(FlaskForm):
 class ProposalForm(FlaskForm):
     name = StringField("Propozycja", validators=[InputRequired("Podaj nazwę propozycji albo wklej link."),
                                                  Length(max=500)])
-    category = StringField("Kategoria", validators=[Optional(), Length(max=32)])
+    category = HiddenField(validators=[InputRequired("Wybierz kategorię."), Length(max=32)])
     trip_id = IntegerField(validators=[Optional()])
 
 

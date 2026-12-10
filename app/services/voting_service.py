@@ -149,7 +149,7 @@ def create_category(member_id, trip_id, name):
         raise VotingError("Taka kategoria już istnieje.")
 
 
-def add_proposal(member_id, trip_id, text, category=None):
+def add_proposal(member_id, trip_id, text, category):
     member = _get_member(member_id, trip_id)
     text = (text or "").strip()
     if not text:
@@ -194,13 +194,9 @@ def _proposal_name_and_link(text):
 
 
 def _category_key(member, category):
-    category = (category or "").strip()
-    if not category:
-        return ACCOMMODATION
-    for key, label in categories_of_trip(member.trip_id).items():
-        if category.casefold() in (key.casefold(), label.casefold()):
-            return key
-    return create_category(member.id, member.trip_id, category).name
+    if category not in categories_of_trip(member.trip_id):
+        raise VotingError("Nie ma takiej kategorii.")
+    return category
 
 
 def categories_of_trip(trip_id):

@@ -91,7 +91,7 @@ python -m pytest -q tests/test_voting.py                    # tylko testy kompon
 python -m pytest -v -k "proposal"                           # testy, których nazwa zawiera "proposal"
 ```
 
-Oczekiwany wynik: `144 passed`.
+Oczekiwany wynik: `146 passed`.
 
 ### Testy wydajnościowe (Locust)
 

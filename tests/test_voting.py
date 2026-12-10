@@ -462,7 +462,7 @@ def test_every_trip_tab_page_has_csrf_token(db_uri):
     assert "Głos został zapisany." in response.get_data(as_text=True)
 
 
-def add_proposal(client, name, category="", trip_id=TRIP_A):
+def add_proposal(client, name, category=ACCOMMODATION, trip_id=TRIP_A):
     return client.post("/glosowanie/propozycje", data={"name": name, "category": category, "trip_id": trip_id},
                        follow_redirects=True)
 
@@ -474,7 +474,7 @@ def delete_proposal(client, proposal_id, trip_id=TRIP_A):
 def test_member_adds_proposal_and_can_vote_for_it(app):
     tomasz = client_of(app, "Tomasz")
 
-    response = add_proposal(tomasz, "Hotel Kasprowy", "Noclegi")
+    response = add_proposal(tomasz, "Hotel Kasprowy", ACCOMMODATION)
 
     assert "Dodano propozycję „Hotel Kasprowy”." in response.get_data(as_text=True)
     with app.app_context():
@@ -489,7 +489,7 @@ def test_proposal_from_link_is_shown_as_link(app):
     tomasz = client_of(app, "Tomasz")
     link = "https://www.booking.com/hotel/pl/tatry.html"
 
-    add_proposal(tomasz, link, "Atrakcje")
+    add_proposal(tomasz, link, ATTRACTION)
 
     page = tomasz.get(f"/calendar?wyjazd={TRIP_A}").get_data(as_text=True)
     assert f'<a href="{link}" target="_blank" rel="noopener noreferrer">www.booking.com/hotel/pl/tatry.html</a>' in page
@@ -497,14 +497,35 @@ def test_proposal_from_link_is_shown_as_link(app):
     assert proposal.name == "www.booking.com/hotel/pl/tatry.html"
 
 
-def test_proposal_with_new_category_creates_category(app):
+def test_proposal_is_added_to_category_of_its_form(app):
     tomasz = client_of(app, "Tomasz")
+    add_category(tomasz, "Restauracje")
 
     add_proposal(tomasz, "Karczma", "Restauracje")
 
     voting = trip_tab(app, tomasz)
-    assert "Restauracje" in voting.labels
     assert [p.name for p in voting.categories["Restauracje"]] == ["Karczma"]
+    assert "Karczma" not in [p.name for p in voting.categories[ACCOMMODATION]]
+
+
+def test_proposal_for_unknown_category_is_rejected(app):
+    response = add_proposal(client_of(app, "Tomasz"), "Karczma", "Restauracje")
+
+    assert "Nie ma takiej kategorii." in response.get_data(as_text=True)
+    with app.app_context():
+        assert Event.query.filter_by(name="Karczma").count() == 0 and EventCategory.query.count() == 0
+
+
+def test_every_category_has_own_add_proposal_form(app):
+    tomasz = client_of(app, "Tomasz")
+    add_category(tomasz, "Restauracje")
+
+    page = tomasz.get(f"/calendar?wyjazd={TRIP_A}").get_data(as_text=True)
+
+    assert page.count("+ Dodaj propozycję (wklej link)") == 3
+    for category in (ACCOMMODATION, ATTRACTION, "Restauracje"):
+        assert f'<input type="hidden" name="category" value="{category}" />' in page
+    assert "Kategoria (opcjonalnie)" not in page
 
 
 def test_adding_proposal_without_name_is_rejected(app):
