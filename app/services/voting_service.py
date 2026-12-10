@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable
+from urllib.parse import urlparse
 
 from sqlalchemy.exc import IntegrityError
 
@@ -12,6 +13,8 @@ ACCOMMODATION = "nocleg"
 ATTRACTION = "atrakcja"
 CATEGORIES = {ACCOMMODATION: "Noclegi", ATTRACTION: "Atrakcje"}
 MAX_CATEGORY_LENGTH = 32
+MAX_PROPOSAL_NAME_LENGTH = 80
+MAX_LINK_LENGTH = 500
 
 ONE_PER_PROPOSAL = "jeden_na_propozycje"
 ONE_PER_CATEGORY = "jeden_na_kategorie"
@@ -52,6 +55,7 @@ class ProposalView:
     name: str
     description: str
     location: str
+    link: str
     category: str
     votes: int
     voted: bool
@@ -116,6 +120,7 @@ def get_voting(member_id, trip_id=None, policy=DEFAULT_POLICY, now=None):
             name=event.name,
             description=event.description,
             location=event.location,
+            link=event.description if is_link(event.description) else None,
             category=event.category,
             votes=counts.get(event.id, 0),
             voted=event.id in mine,
@@ -142,6 +147,60 @@ def create_category(member_id, trip_id, name):
     except IntegrityError:
         repo.rollback()
         raise VotingError("Taka kategoria już istnieje.")
+
+
+def add_proposal(member_id, trip_id, text, category=None):
+    member = _get_member(member_id, trip_id)
+    text = (text or "").strip()
+    if not text:
+        raise VotingError("Podaj nazwę propozycji albo wklej link.")
+    name, link = _proposal_name_and_link(text)
+    category = _category_key(member, category)
+    try:
+        return repo.add_event(member.trip_id, name, category, link)
+    except IntegrityError:
+        repo.rollback()
+        raise VotingError("Taka propozycja już istnieje.")
+
+
+def delete_proposal(member_id, proposal_id, now=None):
+    event = _get_proposal(proposal_id)
+    member = _get_member(member_id, event.trip_id)
+    if not member.is_organizer:
+        raise VotingError("Tylko organizator może usuwać propozycje.")
+    if not is_open(event, now):
+        raise VotingError("Głosowanie na tę propozycję jest zamknięte.")
+    name, trip_id = event.name, event.trip_id
+    repo.delete_event(event)
+    return name, trip_id
+
+
+def is_link(text):
+    return (text or "").startswith(("http://", "https://"))
+
+
+def _proposal_name_and_link(text):
+    if not is_link(text):
+        if len(text) > MAX_PROPOSAL_NAME_LENGTH:
+            raise VotingError(f"Nazwa propozycji może mieć najwyżej {MAX_PROPOSAL_NAME_LENGTH} znaków.")
+        return text, None
+    if len(text) > MAX_LINK_LENGTH:
+        raise VotingError(f"Link może mieć najwyżej {MAX_LINK_LENGTH} znaków.")
+    url = urlparse(text)
+    name = (url.netloc + url.path).rstrip("/")
+    if len(name) > MAX_PROPOSAL_NAME_LENGTH:
+        name = name[:MAX_PROPOSAL_NAME_LENGTH - 1] + "…"
+    return name, text
+
+
+def _category_key(member, category):
+    category = (category or "").strip()
+    if not category:
+        return ACCOMMODATION
+    for key, label in categories_of_trip(member.trip_id).items():
+        if category.casefold() in (key.casefold(), label.casefold()):
+            return key
+    return create_category(member.id, member.trip_id, category).name
 
 
 def categories_of_trip(trip_id):

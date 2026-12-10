@@ -460,3 +460,121 @@ def test_every_trip_tab_page_has_csrf_token(db_uri):
                            follow_redirects=True)
 
     assert "Głos został zapisany." in response.get_data(as_text=True)
+
+
+def add_proposal(client, name, category="", trip_id=TRIP_A):
+    return client.post("/glosowanie/propozycje", data={"name": name, "category": category, "trip_id": trip_id},
+                       follow_redirects=True)
+
+
+def delete_proposal(client, proposal_id, trip_id=TRIP_A):
+    return client.post(f"/glosowanie/{proposal_id}/usun", data={"trip_id": trip_id}, follow_redirects=True)
+
+
+def test_member_adds_proposal_and_can_vote_for_it(app):
+    tomasz = client_of(app, "Tomasz")
+
+    response = add_proposal(tomasz, "Hotel Kasprowy", "Noclegi")
+
+    assert "Dodano propozycję „Hotel Kasprowy”." in response.get_data(as_text=True)
+    with app.app_context():
+        added = Event.query.filter_by(trip_id=TRIP_A, name="Hotel Kasprowy").one()
+        assert added.category == ACCOMMODATION
+        added_id = added.id
+    assert "Liczba głosów: 1." in vote(tomasz, added_id).get_data(as_text=True)
+    assert counts(trip_tab(app, tomasz), ACCOMMODATION)[added_id] == 1
+
+
+def test_proposal_from_link_is_shown_as_link(app):
+    tomasz = client_of(app, "Tomasz")
+    link = "https://www.booking.com/hotel/pl/tatry.html"
+
+    add_proposal(tomasz, link, "Atrakcje")
+
+    page = tomasz.get(f"/calendar?wyjazd={TRIP_A}").get_data(as_text=True)
+    assert f'<a href="{link}" target="_blank" rel="noopener noreferrer">www.booking.com/hotel/pl/tatry.html</a>' in page
+    proposal = next(p for p in trip_tab(app, tomasz).categories[ATTRACTION] if p.link == link)
+    assert proposal.name == "www.booking.com/hotel/pl/tatry.html"
+
+
+def test_proposal_with_new_category_creates_category(app):
+    tomasz = client_of(app, "Tomasz")
+
+    add_proposal(tomasz, "Karczma", "Restauracje")
+
+    voting = trip_tab(app, tomasz)
+    assert "Restauracje" in voting.labels
+    assert [p.name for p in voting.categories["Restauracje"]] == ["Karczma"]
+
+
+def test_adding_proposal_without_name_is_rejected(app):
+    response = add_proposal(client_of(app, "Tomasz"), "")
+
+    assert "Podaj nazwę propozycji albo wklej link." in response.get_data(as_text=True)
+
+
+def test_duplicate_proposal_is_rejected(app):
+    response = add_proposal(client_of(app, "Tomasz"), "Hotel Tatry")
+
+    assert "Taka propozycja już istnieje." in response.get_data(as_text=True)
+    with app.app_context():
+        assert Event.query.filter_by(trip_id=TRIP_A, name="Hotel Tatry").count() == 1
+
+
+def test_user_outside_group_cannot_add_proposal(app):
+    response = add_proposal(client_of(app, "Ola"), "Hotel Kasprowy", trip_id=TRIP_A)
+
+    assert "Nie jesteś uczestnikiem tego wyjazdu." in response.get_data(as_text=True)
+    with app.app_context():
+        assert Event.query.filter_by(name="Hotel Kasprowy").count() == 0
+
+
+def test_organizer_deletes_proposal_with_votes(app):
+    vote(client_of(app, "Tomasz"), HOTEL)
+
+    response = delete_proposal(client_of(app, "Arek"), HOTEL)
+
+    assert "Usunięto propozycję „Hotel Tatry”." in response.get_data(as_text=True)
+    with app.app_context():
+        assert db.session.get(Event, HOTEL) is None
+    assert votes_in_db(app, HOTEL) == 0
+
+
+def test_participant_cannot_delete_proposal(app):
+    response = delete_proposal(client_of(app, "Tomasz"), HOTEL)
+
+    assert "Tylko organizator może usuwać propozycje." in response.get_data(as_text=True)
+    with app.app_context():
+        assert db.session.get(Event, HOTEL) is not None
+
+
+def test_closed_proposal_cannot_be_deleted(app):
+    response = delete_proposal(client_of(app, "Arek"), CLOSED)
+
+    assert "Głosowanie na tę propozycję jest zamknięte." in response.get_data(as_text=True)
+    with app.app_context():
+        assert db.session.get(Event, CLOSED) is not None
+
+
+def test_delete_button_is_shown_only_to_organizer(app):
+    organizer_page = client_of(app, "Arek").get(f"/calendar?wyjazd={TRIP_A}").get_data(as_text=True)
+    member_page = client_of(app, "Tomasz").get(f"/calendar?wyjazd={TRIP_A}").get_data(as_text=True)
+
+    assert f'action="/glosowanie/{HOTEL}/usun"' in organizer_page
+    assert f'action="/glosowanie/{CLOSED}/usun"' not in organizer_page
+    assert "/usun" not in member_page
+    assert "+ Dodaj propozycję (wklej link)" in member_page
+
+
+def test_add_proposal_form_requires_csrf_token(db_uri):
+    app = make_app(db_uri, WTF_CSRF_ENABLED=True)
+    client = app.test_client()
+    with app.app_context():
+        user_id = User.query.filter_by(name="Tomasz").one().id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+
+    add_proposal(client, "Hotel Kasprowy")
+
+    with app.app_context():
+        assert Event.query.filter_by(name="Hotel Kasprowy").count() == 0

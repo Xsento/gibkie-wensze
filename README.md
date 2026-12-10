@@ -29,6 +29,7 @@ Projekt powstał na zajęcia z **Inżynierii Oprogramowania**. Zespół liczy 3 
 | Diagram komunikacji       | [`docs/diagrams/communication.puml`](docs/diagrams/communication.puml) | US-1 zaznaczanie dostępności według założeń                   |
 | Diagram sekwencji         | [`docs/diagrams/sequence.puml`](docs/diagrams/sequence.puml)           | US-1 zaznaczanie dostępności według założeń                   |
 | Specyfikacja SDD          | [`.specify/spec.md`](.specify/spec.md)                                 | Jedno źródło prawdy o wymaganiach                             |
+| Głosowanie (US-2)         | [`docs/glosowanie.md`](docs/glosowanie.md)                             | Backend, widok, zabezpieczenia i testy głosowania             |
 
 Wszystkie artefakty używają tych samych identyfikatorów (US-1…US-5, FR-1…FR-5, NFR-1…NFR-6), więc od historii można przejść do wymagania i diagramu.
 
@@ -38,6 +39,69 @@ Wszystkie artefakty używają tych samych identyfikatorów (US-1…US-5, FR-1…
 ![Flask](https://img.shields.io/badge/Flask-3-000000?logo=flask)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?logo=bootstrap&logoColor=white)
+
+## 🚀 Uruchomienie
+
+Aplikacja i baza PostgreSQL działają w Dockerze. Przy włączonym Docker Desktop wpisz:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1          # uruchamia aplikację na http://localhost:5000
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -InitDb  # to samo + nowa baza z kontami demo (kasuje dane)
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Stop    # zatrzymuje kontenery
+```
+
+Konta demo: `tomasz@tripforge.local`, `arkadiusz@tripforge.local`, `pawel@tripforge.local`. Hasło podajesz przy `-InitDb`, a gdy je pominiesz, zostanie wylosowane i wypisane w konsoli.
+
+Migracje dla istniejącej bazy leżą w [`migrations/`](migrations). Brakujące tabele zakłada też `run.py` przy starcie aplikacji.
+
+## 🧪 Testy
+
+Projekt ma trzy rodzaje testów:
+
+| Rodzaj | Pliki | Co sprawdza |
+| --- | --- | --- |
+| Jednostkowe | [`tests/test_voting_service.py`](tests/test_voting_service.py) | Logika głosowania, propozycji i kategorii bez Flaska i bez bazy (repozytoria zastąpione atrapami) |
+| Komponentowe | [`tests/test_voting.py`](tests/test_voting.py), [`tests/test_availability.py`](tests/test_availability.py), [`tests/test_calendar.py`](tests/test_calendar.py), [`tests/test_auth.py`](tests/test_auth.py) | Pełny przepływ: żądanie HTTP → trasa → serwis → baza, także CSRF i równoczesne żądania |
+| Wydajnościowe | [`locustfile.py`](locustfile.py) | Obciążenie działającej aplikacji (logowanie, kalendarz, zatwierdzanie terminu, głosowanie) |
+
+### Testy jednostkowe i komponentowe (pytest)
+
+Każdy test tworzy własną tymczasową bazę SQLite, więc nie potrzebuje PostgreSQL i nie zmienia Twoich danych.
+
+W kontenerze, przy uruchomionej aplikacji:
+
+```powershell
+docker compose exec web python -m pytest -q
+```
+
+Lokalnie, w środowisku wirtualnym:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python -m pytest -q
+```
+
+Przydatne warianty:
+
+```powershell
+python -m pytest -q tests/test_voting_service.py            # tylko testy jednostkowe głosowania
+python -m pytest -q tests/test_voting.py                    # tylko testy komponentowe głosowania
+python -m pytest -v -k "proposal"                           # testy, których nazwa zawiera "proposal"
+```
+
+Oczekiwany wynik: `144 passed`.
+
+### Testy wydajnościowe (Locust)
+
+Locust loguje się na konto demo, więc potrzebuje jego hasła w zmiennej `SEED_PASSWORD`. Inne konto można wskazać zmiennymi `LOCUST_EMAIL` i `LOCUST_PASSWORD`. Aplikacja musi działać.
+
+```powershell
+$env:SEED_PASSWORD = "haslo-konta-demo"; locust -f locustfile.py --host http://127.0.0.1:5000 --users 50 --spawn-rate 5 --run-time 1m --headless --html raport.html
+```
+
+Raport trafia do `raport.html`. Bez `--headless` Locust uruchamia panel na http://localhost:8089.
 
 ## 📐 Diagramy
 

@@ -26,6 +26,18 @@ def add_category(trip_id, name):
     return category
 
 
+def add_event(trip_id, name, category, description=None):
+    event = Event(trip_id=trip_id, name=name, category=category, description=description)
+    db.session.add(event)
+    db.session.commit()
+    return event
+
+
+def delete_event(event):
+    db.session.delete(event)
+    db.session.commit()
+
+
 def lock_member(member_id):
     db.session.execute(select(TripMember.id).where(TripMember.id == member_id).with_for_update())
 

@@ -31,6 +31,13 @@ class VoteForm(FlaskForm):
     trip_id = IntegerField(validators=[Optional()])
 
 
+class ProposalForm(FlaskForm):
+    name = StringField("Propozycja", validators=[InputRequired("Podaj nazwę propozycji albo wklej link."),
+                                                 Length(max=500)])
+    category = StringField("Kategoria", validators=[Optional(), Length(max=32)])
+    trip_id = IntegerField(validators=[Optional()])
+
+
 class CategoryForm(FlaskForm):
     name = StringField("Nazwa kategorii", validators=[InputRequired("Podaj nazwę kategorii."), Length(max=32)])
     trip_id = IntegerField(validators=[Optional()])

@@ -2,7 +2,7 @@
 
 > Jako uczestnik wyjazdu grupowego chcę głosować na propozycje noclegów i atrakcji, aby grupa mogła wspólnie wybrać interesujące nas miejsca.
 
-Dokument opisuje backend głosowania, widok w zakładce wyjazdu oraz testy jednostkowe i komponentowe.
+Dokument opisuje backend głosowania, dodawanie i usuwanie propozycji, kategorie, widok w zakładce wyjazdu oraz testy jednostkowe i komponentowe.
 
 ## 1. Kryteria akceptacji (GWT) i ich realizacja
 
@@ -124,7 +124,68 @@ def categories_of_trip(trip_id):
     return labels
 ```
 
-### 2.3 Metoda głosowania
+### 2.3 Dodawanie i usuwanie propozycji
+
+- **Dodawanie:** każdy uczestnik wyjazdu może dodać propozycję przyciskiem „+ Dodaj propozycję (wklej link)”, który rozwija formularz z polami „Kategoria (opcjonalnie)” i „Wpisz nazwę lub wklej link”.
+  - Zwykły tekst staje się nazwą propozycji (najwyżej 80 znaków).
+  - Link (`http://` lub `https://`, najwyżej 500 znaków) jest zapisywany w `Event.description`. Nazwą zostaje adres bez protokołu, np. `www.booking.com/hotel/pl/tatry.html`, w razie potrzeby skrócony do 80 znaków. W widoku nazwa jest linkiem otwieranym w nowej karcie (`rel="noopener noreferrer"`).
+  - Puste pole kategorii oznacza „nocleg”. Wpisana kategoria jest dopasowywana do istniejących bez względu na wielkość liter, zarówno po kluczu, jak i po etykiecie („nocleg”, „Noclegi”, „ATRAKCJE”). Nieznana kategoria jest tworzona automatycznie przez `create_category`, z tą samą walidacją. Pole ma podpowiedzi z istniejących kategorii (`<datalist>`).
+  - Nazwa propozycji jest unikalna w obrębie wyjazdu (`uq_trip_event_name`). Duplikat daje komunikat „Taka propozycja już istnieje.”
+- **Usuwanie:** przycisk „×” przy propozycji widzi tylko organizator wyjazdu i tylko przy otwartym głosowaniu. Usunięcie propozycji usuwa też jej głosy (`cascade='all, delete-orphan'` oraz `ON DELETE CASCADE`). Serwis sprawdza te same warunki niezależnie od widoku, więc żądanie wysłane z pominięciem przycisku też jest odrzucane.
+
+```python
+# app/services/voting_service.py
+def add_proposal(member_id, trip_id, text, category=None):
+    member = _get_member(member_id, trip_id)
+    text = (text or "").strip()
+    if not text:
+        raise VotingError("Podaj nazwę propozycji albo wklej link.")
+    name, link = _proposal_name_and_link(text)
+    category = _category_key(member, category)
+    try:
+        return repo.add_event(member.trip_id, name, category, link)
+    except IntegrityError:
+        repo.rollback()
+        raise VotingError("Taka propozycja już istnieje.")
+
+
+def delete_proposal(member_id, proposal_id, now=None):
+    event = _get_proposal(proposal_id)
+    member = _get_member(member_id, event.trip_id)
+    if not member.is_organizer:
+        raise VotingError("Tylko organizator może usuwać propozycje.")
+    if not is_open(event, now):
+        raise VotingError("Głosowanie na tę propozycję jest zamknięte.")
+    name, trip_id = event.name, event.trip_id
+    repo.delete_event(event)
+    return name, trip_id
+
+
+def _proposal_name_and_link(text):
+    if not is_link(text):
+        if len(text) > MAX_PROPOSAL_NAME_LENGTH:
+            raise VotingError(f"Nazwa propozycji może mieć najwyżej {MAX_PROPOSAL_NAME_LENGTH} znaków.")
+        return text, None
+    if len(text) > MAX_LINK_LENGTH:
+        raise VotingError(f"Link może mieć najwyżej {MAX_LINK_LENGTH} znaków.")
+    url = urlparse(text)
+    name = (url.netloc + url.path).rstrip("/")
+    if len(name) > MAX_PROPOSAL_NAME_LENGTH:
+        name = name[:MAX_PROPOSAL_NAME_LENGTH - 1] + "…"
+    return name, text
+
+
+def _category_key(member, category):
+    category = (category or "").strip()
+    if not category:
+        return ACCOMMODATION
+    for key, label in categories_of_trip(member.trip_id).items():
+        if category.casefold() in (key.casefold(), label.casefold()):
+            return key
+    return create_category(member.id, member.trip_id, category).name
+```
+
+### 2.4 Metoda głosowania
 
 Reguły są w słowniku `voting_service.POLICIES`, a wybiera się je zmienną konfiguracyjną `VOTING_POLICY`:
 
@@ -198,7 +259,7 @@ def is_open(event, now=None):
     return event.voteDeadline is None or (now or datetime.now()) < event.voteDeadline
 ```
 
-### 2.4 Endpointy
+### 2.5 Endpointy
 
 | Metoda i adres | Działanie |
 | --- | --- |
@@ -206,9 +267,11 @@ def is_open(event, now=None):
 | `POST /glosowanie/<id>` | Oddanie głosu. Pokazuje komunikat i wraca do zakładki wyjazdu |
 | `POST /glosowanie/<id>/wycofaj` | Wycofanie własnego głosu, możliwe tylko przy otwartym głosowaniu |
 | `POST /glosowanie/kategorie` | Utworzenie kategorii (pola `name`, `trip_id`) |
+| `POST /glosowanie/propozycje` | Dodanie propozycji (pola `name`, czyli nazwa lub link, oraz opcjonalne `category` i `trip_id`) |
+| `POST /glosowanie/<id>/usun` | Usunięcie propozycji razem z głosami, tylko organizator i tylko przy otwartym głosowaniu |
 | `GET /glosowanie/` | Przekierowanie do zakładki wyjazdu (dawny adres) |
 
-Wszystkie formularze POST wymagają tokenu CSRF (`VoteForm`, `CategoryForm`). Niezalogowany użytkownik jest przekierowywany do `/login`.
+Wszystkie formularze POST wymagają tokenu CSRF (`VoteForm`, `ProposalForm`, `CategoryForm`). Niezalogowany użytkownik jest przekierowywany do `/login`.
 
 ```python
 # app/routes/voting.py
@@ -252,7 +315,7 @@ if view:
         flash(str(e), "danger")
 ```
 
-### 2.5 Zabezpieczenia i spójność danych
+### 2.6 Zabezpieczenia i spójność danych
 
 | Zagrożenie | Zabezpieczenie |
 | --- | --- |
@@ -263,6 +326,8 @@ if view:
 | Równoczesne głosy tej samej osoby (reguła „jeden na kategorię”) | `SELECT … FOR UPDATE` na wierszu uczestnika (`lock_member`) szereguje sprawdzenie i zapis |
 | Równoczesne wycofania | Jedno zapytanie `DELETE`. Kolejne zwraca 0 usuniętych wierszy i komunikat „Nie masz głosu na tę propozycję.” |
 | CSRF | Token w każdym formularzu oraz w `<meta name="csrf-token">` w `base.html` na każdej stronie |
+| Usunięcie cudzej propozycji przez zwykłego uczestnika | `delete_proposal` wymaga `TripMember.is_organizer` w wyjeździe tej propozycji |
+| Złośliwy link (`javascript:` itp.) | Za link uznawany jest tylko tekst zaczynający się od `http://` lub `https://`. Każdy inny tekst trafia do nazwy, którą Jinja wyświetla z escapowaniem |
 
 Zapytania, od których zależy spójność danych:
 
@@ -286,7 +351,9 @@ def count_votes(event_id):
 
 Sekcja „Głosowanie” w `app/templates/calendar.html` (prawa kolumna obok kalendarza) zawiera:
 - plakietkę „Głosowanie otwarte” albo „Głosowanie zamknięte”,
-- listę propozycji w każdej kategorii z liczbą głosów, oznaczeniem „Twój głos” oraz przyciskami „Głosuj” i „Wycofaj głos”,
+- listę propozycji w każdej kategorii z liczbą głosów, oznaczeniem „Twój głos” oraz przyciskami „Głosuj” i „Wycofaj głos”; propozycje z linkiem mają klikalną nazwę,
+- przycisk „×” (usuń propozycję), widoczny tylko dla organizatora,
+- przycisk „+ Dodaj propozycję (wklej link)”, który rozwija formularz: kategoria, nazwa lub link, „Dodaj” i „×” (anuluj). Działa bez JavaScriptu, na elemencie `<details>`,
 - formularz „Nowa kategoria” na dole sekcji.
 
 Komunikaty o sukcesie i błędach (flash) wyświetla `base.html`, tak samo jak dla kalendarza.
@@ -306,6 +373,18 @@ Komunikaty o sukcesie i błędach (flash) wyświetla `base.html`, tak samo jak d
     {% endif %}
   {% endfor %}
 {% endfor %}
+
+<details class="tf-voting-add">
+  <summary>+ Dodaj propozycję (wklej link)</summary>
+  <form method="post" action="{{ url_for('voting.add_proposal') }}" class="tf-voting-add-form">
+    {{ proposal_form.csrf_token }}
+    <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
+    {{ proposal_form.category(placeholder="Kategoria (opcjonalnie)", list="tf-voting-categories", class="tf-voting-add-category") }}
+    {{ proposal_form.name(placeholder="Wpisz nazwę lub wklej link", class="tf-voting-add-name") }}
+    <button type="submit" class="tf-btn-vote tf-btn-cast">Dodaj</button>
+    <button type="button" class="tf-btn-delete" onclick="this.closest('details').open = false">×</button>
+  </form>
+</details>
 
 <form method="post" action="{{ url_for('voting.add_category') }}" class="tf-voting-category-form">
   {{ category_form.csrf_token }}
@@ -337,7 +416,7 @@ Obie migracje można bezpiecznie uruchomić ponownie (`CREATE TABLE IF NOT EXIST
 
 Uruchomienie: `pytest -q`. Każdy test komponentowy dostaje własną, tymczasową bazę SQLite, więc rzeczywiste dane nie są modyfikowane.
 
-### 5.1 Testy jednostkowe: `tests/test_voting_service.py` (38 przypadków)
+### 5.1 Testy jednostkowe: `tests/test_voting_service.py` (56 przypadków)
 
 Testują `voting_service` bez Flaska i bez bazy. Repozytoria są zastąpione atrapami w pamięci (`FakeVotingRepo`, `FakeMemberRepo`).
 
@@ -352,6 +431,8 @@ Testują `voting_service` bez Flaska i bez bazy. Repozytoria są zastąpione atr
 | Współbieżność | `test_member_row_is_locked_before_vote_is_checked` |
 | Wycofanie głosu | `test_withdrawing_vote_decreases_counter_by_one`, `test_member_can_vote_again_after_withdrawing`, `test_withdrawing_frees_category_under_one_per_category_policy`, `test_cannot_withdraw_vote_that_was_not_cast`, `test_cannot_withdraw_vote_after_voting_closed`, `test_user_outside_group_cannot_withdraw_votes` |
 | Tworzenie kategorii | `test_member_creates_category_for_own_trip`, `test_new_category_appears_in_voting_view`, `test_category_name_is_required` (3 warianty), `test_category_name_length_is_limited`, `test_duplicate_category_is_rejected` (4 warianty), `test_user_outside_group_cannot_create_category` |
+| Dodawanie propozycji | `test_member_adds_proposal_by_name_to_default_category`, `test_member_adds_proposal_from_link`, `test_long_link_name_is_shortened`, `test_proposal_category_matches_existing_categories` (4 warianty), `test_proposal_with_new_category_creates_it`, `test_proposal_needs_name_or_link` (3 warianty), `test_too_long_proposal_name_is_rejected`, `test_duplicate_proposal_is_rejected`, `test_user_outside_group_cannot_add_proposal` |
+| Usuwanie propozycji | `test_organizer_deletes_proposal_with_its_votes`, `test_participant_cannot_delete_proposal`, `test_organizer_of_other_trip_cannot_delete_proposal`, `test_closed_proposal_cannot_be_deleted` |
 
 Przykład: atrapa repozytorium podstawiona w miejsce prawdziwego oraz test licznika +1:
 
@@ -383,7 +464,7 @@ def test_votes_in_one_category_do_not_affect_other_category(repo):
     assert all(p.votes == 0 for p in view.categories[ATTRACTION])
 ```
 
-### 5.2 Testy komponentowe: `tests/test_voting.py` (36 przypadków)
+### 5.2 Testy komponentowe: `tests/test_voting.py` (47 przypadków)
 
 Testują pełny przepływ: żądanie HTTP (klient testowy Flaska, logowanie przez `/login`), trasa, serwis, repozytorium i baza SQLite. Dane przekazane do `calendar.html` są odczytywane sygnałem `template_rendered`.
 
@@ -399,6 +480,7 @@ Testują pełny przepływ: żądanie HTTP (klient testowy Flaska, logowanie prze
 | Współbieżność | `test_concurrent_votes_of_different_members_are_all_counted`, `test_concurrent_duplicate_votes_of_one_member_count_once`, `test_concurrent_withdrawals_remove_vote_once` |
 | Wycofanie głosu | `test_member_withdraws_vote_and_count_decreases`, `test_member_can_vote_again_after_withdrawing`, `test_withdrawing_without_vote_is_reported`, `test_user_cannot_withdraw_vote_of_another_member`, `test_cannot_withdraw_vote_after_voting_closed`, `test_trip_tab_html_shows_withdraw_button_for_own_vote` |
 | Kategorie | `test_member_creates_category_shown_in_trip_tab`, `test_category_of_one_trip_is_not_visible_in_another`, `test_votes_in_new_category_are_counted_separately`, `test_duplicate_category_is_rejected`, `test_empty_category_name_is_rejected`, `test_user_outside_group_cannot_create_category`, `test_not_logged_in_user_cannot_create_category` |
+| Dodawanie i usuwanie propozycji | `test_member_adds_proposal_and_can_vote_for_it`, `test_proposal_from_link_is_shown_as_link`, `test_proposal_with_new_category_creates_category`, `test_adding_proposal_without_name_is_rejected`, `test_duplicate_proposal_is_rejected`, `test_user_outside_group_cannot_add_proposal`, `test_organizer_deletes_proposal_with_votes`, `test_participant_cannot_delete_proposal`, `test_closed_proposal_cannot_be_deleted`, `test_delete_button_is_shown_only_to_organizer`, `test_add_proposal_form_requires_csrf_token` |
 | CSRF i obsługa błędów | `test_vote_requires_csrf_token_when_protection_enabled`, `test_category_form_requires_csrf_token`, `test_every_trip_tab_page_has_csrf_token`, `test_missing_proposal_is_reported`, `test_get_on_vote_endpoint_is_not_allowed`, `test_old_voting_address_leads_to_trip_tab` |
 
 Przykład: odczyt danych przekazanych do szablonu i test równoległych głosów jednej osoby:
@@ -443,8 +525,8 @@ def test_concurrent_duplicate_votes_of_one_member_count_once(app):
 
 | Uruchomienie | Wynik |
 | --- | --- |
-| `pytest -q` (cały projekt, SQLite) | **115 passed** (41 wcześniejszych + 38 jednostkowych + 36 komponentowych) |
-| Testy komponentowe głosowania i dostępności na PostgreSQL 16 | **49 passed** (w tym współbieżność z prawdziwym `FOR UPDATE`) |
+| `pytest -q` (cały projekt, SQLite) | **144 passed** (41 wcześniejszych + 56 jednostkowych + 47 komponentowych) |
+| Testy komponentowe głosowania i dostępności na PostgreSQL 16 | **60 passed** (w tym współbieżność z prawdziwym `FOR UPDATE`) |
 | Locust, 50 użytkowników, 30 s (`locustfile.py`) | **1623 żądania, 0 błędów** |
 
 ### 5.4 Testy wydajnościowe (Locust) i poprawka CSRF
@@ -491,16 +573,16 @@ locust -f locustfile.py --host http://127.0.0.1:5000 --users 50 --spawn-rate 5 -
 | Plik | Zmiana |
 | --- | --- |
 | `app/models.py` | `Event` (+`trip_id`), `EventVote`, `EventCategory`, relacje |
-| `app/repositories/voting_repository.py` | Nowy: zapytania głosowania i kategorii |
-| `app/services/voting_service.py` | Nowy: logika głosowania, wycofania, kategorii, reguły głosowania |
-| `app/routes/voting.py` | Endpointy głosowania, wycofania i tworzenia kategorii |
+| `app/repositories/voting_repository.py` | Nowy: zapytania głosowania, propozycji i kategorii |
+| `app/services/voting_service.py` | Nowy: logika głosowania, wycofania, propozycji, kategorii, reguły głosowania |
+| `app/routes/voting.py` | Endpointy głosowania, wycofania, dodawania i usuwania propozycji, tworzenia kategorii |
 | `app/routes/main.py` | Zakładka wyjazdu przekazuje dane głosowania do `calendar.html` |
-| `app/forms.py` | `VoteForm`, `CategoryForm` |
+| `app/forms.py` | `VoteForm`, `ProposalForm`, `CategoryForm` |
 | `app/__init__.py` | `VOTING_POLICY`, funkcja `csrf_token()` w szablonach |
 | `app/commands.py` | `init-db` dodaje przykładowe propozycje |
 | `app/templates/base.html` | `<meta name="csrf-token">` |
-| `app/templates/calendar.html` | Sekcja „Głosowanie” i formularz nowej kategorii |
-| `app/static/css/style.css` | Style formularza nowej kategorii |
+| `app/templates/calendar.html` | Sekcja „Głosowanie”, dodawanie i usuwanie propozycji, formularz nowej kategorii |
+| `app/static/css/style.css` | Style formularzy propozycji i kategorii oraz przycisku „×” |
 | `migrations/002_events_votes.sql`, `migrations/003_event_categories.sql` | Migracje |
 | `tests/test_voting_service.py`, `tests/test_voting.py` | Testy jednostkowe i komponentowe |
 | `locustfile.py` | Poprawka odczytu tokenu CSRF i doboru wyjazdów |
@@ -508,5 +590,5 @@ locust -f locustfile.py --host http://127.0.0.1:5000 --users 50 --spawn-rate 5 -
 
 ## 7. Ograniczenia
 
-- Nie ma jeszcze formularza dodawania propozycji, więc nowa kategoria jest pusta, dopóki propozycje nie zostaną dodane w bazie. Wynika to z zakresu historyjki US-2.
-- Kategorię może utworzyć każdy uczestnik wyjazdu, nie tylko organizator.
+- Kategorię i propozycję może dodać każdy uczestnik wyjazdu, ale usuwać propozycje może tylko organizator. Model `Event` nie zapamiętuje autora propozycji, więc uczestnik nie może usunąć nawet własnej.
+- Pustych kategorii nie da się usunąć z poziomu widoku.

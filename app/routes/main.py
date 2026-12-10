@@ -1,6 +1,6 @@
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 
-from app.forms import CategoryForm, DayForm, RangeForm, VoteForm
+from app.forms import CategoryForm, DayForm, ProposalForm, RangeForm, VoteForm
 from app.routes.calendar import current_member_id
 from app.services import calendar_service, voting_service
 from app.services.calendar_service import CalendarError
@@ -39,4 +39,5 @@ def calendar():
             flash(str(e), "danger")
     user = g.user or ({"name": view.user_name} if view else None)
     return render_template("calendar.html", view=view, form=DayForm(), range_form=RangeForm(),
-                           vote_form=VoteForm(), category_form=CategoryForm(), voting=voting, user=user)
+                           vote_form=VoteForm(), category_form=CategoryForm(), proposal_form=ProposalForm(),
+                           voting=voting, user=user)

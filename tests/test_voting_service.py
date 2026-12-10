@@ -36,6 +36,18 @@ class FakeVotingRepo:
     def categories_of_trip(self, trip_id):
         return [c for c in self.categories if c.trip_id == trip_id]
 
+    def add_event(self, trip_id, name, category, description=None):
+        if any(e.trip_id == trip_id and e.name == name for e in self.events.values()):
+            raise IntegrityError("INSERT", {}, Exception("uq_trip_event_name"))
+        new = SimpleNamespace(id=max(self.events) + 1, trip_id=trip_id, name=name, description=description,
+                              location=None, category=category, voteDeadline=None)
+        self.events[new.id] = new
+        return new
+
+    def delete_event(self, event):
+        del self.events[event.id]
+        self.votes = {(m, e) for m, e in self.votes if e != event.id}
+
     def add_category(self, trip_id, name):
         category = SimpleNamespace(trip_id=trip_id, name=name)
         self.categories.append(category)
@@ -94,9 +106,10 @@ def event(id, trip_id, category, deadline=None):
 def repo(monkeypatch):
     trip_a = SimpleNamespace(id=TRIP_A, title="Majówka")
     members = [
-        SimpleNamespace(id=ANNA, trip_id=TRIP_A, user_id=100, trip=trip_a),
-        SimpleNamespace(id=BARTEK, trip_id=TRIP_A, user_id=101, trip=trip_a),
-        SimpleNamespace(id=OUTSIDER, trip_id=TRIP_B, user_id=102, trip=SimpleNamespace(id=TRIP_B, title="Morze")),
+        SimpleNamespace(id=ANNA, trip_id=TRIP_A, user_id=100, trip=trip_a, is_organizer=True),
+        SimpleNamespace(id=BARTEK, trip_id=TRIP_A, user_id=101, trip=trip_a, is_organizer=False),
+        SimpleNamespace(id=OUTSIDER, trip_id=TRIP_B, user_id=102, trip=SimpleNamespace(id=TRIP_B, title="Morze"),
+                        is_organizer=True),
     ]
     events = [
         event(HOTEL, TRIP_A, ACCOMMODATION),
@@ -400,3 +413,106 @@ def test_user_outside_group_cannot_create_category(repo):
 
     assert str(e.value) == "Nie jesteś uczestnikiem tego wyjazdu."
     assert repo.categories == []
+
+
+def test_member_adds_proposal_by_name_to_default_category(repo):
+    proposal = voting_service.add_proposal(BARTEK, TRIP_A, "  Hotel Kasprowy ")
+
+    assert proposal.name == "Hotel Kasprowy" and proposal.category == ACCOMMODATION
+    assert proposal.description is None
+    view = voting_service.get_voting(BARTEK, TRIP_A, now=NOW)
+    assert proposal.id in [p.id for p in view.categories[ACCOMMODATION]]
+
+
+def test_member_adds_proposal_from_link(repo):
+    link = "https://www.booking.com/hotel/pl/tatry.html?checkin=2027-01-10"
+
+    proposal = voting_service.add_proposal(BARTEK, TRIP_A, link, "Atrakcje")
+
+    assert proposal.name == "www.booking.com/hotel/pl/tatry.html"
+    assert proposal.description == link and proposal.category == ATTRACTION
+    view = voting_service.get_voting(BARTEK, TRIP_A, now=NOW)
+    added = next(p for p in view.categories[ATTRACTION] if p.id == proposal.id)
+    assert added.link == link
+
+
+def test_long_link_name_is_shortened(repo):
+    proposal = voting_service.add_proposal(BARTEK, TRIP_A, "https://example.com/" + "a" * 200)
+
+    assert len(proposal.name) == voting_service.MAX_PROPOSAL_NAME_LENGTH and proposal.name.endswith("…")
+
+
+@pytest.mark.parametrize("category, expected", [("nocleg", ACCOMMODATION), ("NOCLEGI", ACCOMMODATION),
+                                                ("atrakcje", ATTRACTION), ("", ACCOMMODATION)])
+def test_proposal_category_matches_existing_categories(repo, category, expected):
+    assert voting_service.add_proposal(BARTEK, TRIP_A, f"Propozycja {category}", category).category == expected
+
+
+def test_proposal_with_new_category_creates_it(repo):
+    proposal = voting_service.add_proposal(BARTEK, TRIP_A, "Karczma", "Restauracje")
+
+    assert proposal.category == "Restauracje"
+    assert "Restauracje" in voting_service.categories_of_trip(TRIP_A)
+
+
+@pytest.mark.parametrize("text", ["", "   ", None])
+def test_proposal_needs_name_or_link(repo, text):
+    with pytest.raises(VotingError) as e:
+        voting_service.add_proposal(BARTEK, TRIP_A, text)
+
+    assert str(e.value) == "Podaj nazwę propozycji albo wklej link."
+
+
+def test_too_long_proposal_name_is_rejected(repo):
+    with pytest.raises(VotingError):
+        voting_service.add_proposal(BARTEK, TRIP_A, "x" * 81)
+
+
+def test_duplicate_proposal_is_rejected(repo):
+    voting_service.add_proposal(BARTEK, TRIP_A, "Hotel Kasprowy")
+
+    with pytest.raises(VotingError) as e:
+        voting_service.add_proposal(ANNA, TRIP_A, "Hotel Kasprowy")
+
+    assert str(e.value) == "Taka propozycja już istnieje."
+
+
+def test_user_outside_group_cannot_add_proposal(repo):
+    count = len(repo.events)
+
+    with pytest.raises(VotingError):
+        voting_service.add_proposal(OUTSIDER, TRIP_A, "Hotel Kasprowy")
+
+    assert len(repo.events) == count
+
+
+def test_organizer_deletes_proposal_with_its_votes(repo):
+    vote(BARTEK, HOTEL)
+
+    name, trip_id = voting_service.delete_proposal(ANNA, HOTEL, now=NOW)
+
+    assert (name, trip_id) == ("Propozycja 10", TRIP_A)
+    assert HOTEL not in repo.events and repo.count_votes(HOTEL) == 0
+
+
+def test_participant_cannot_delete_proposal(repo):
+    with pytest.raises(VotingError) as e:
+        voting_service.delete_proposal(BARTEK, HOTEL, now=NOW)
+
+    assert str(e.value) == "Tylko organizator może usuwać propozycje."
+    assert HOTEL in repo.events
+
+
+def test_organizer_of_other_trip_cannot_delete_proposal(repo):
+    with pytest.raises(VotingError):
+        voting_service.delete_proposal(OUTSIDER, HOTEL, now=NOW)
+
+    assert HOTEL in repo.events
+
+
+def test_closed_proposal_cannot_be_deleted(repo):
+    with pytest.raises(VotingError) as e:
+        voting_service.delete_proposal(ANNA, CLOSED, now=NOW)
+
+    assert str(e.value) == "Głosowanie na tę propozycję jest zamknięte."
+    assert CLOSED in repo.events

@@ -1,6 +1,6 @@
 from flask import Blueprint, current_app, flash, g, redirect, request, url_for
 
-from app.forms import CategoryForm, VoteForm
+from app.forms import CategoryForm, ProposalForm, VoteForm
 from app.routes.calendar import current_member_id, flash_errors
 from app.services import voting_service
 from app.services.voting_service import VotingError
@@ -55,6 +55,38 @@ def add_category():
         try:
             category = voting_service.create_category(current_member_id(), form.trip_id.data, form.name.data)
             flash(f"Dodano kategorię „{category.name}”.", "success")
+        except VotingError as e:
+            flash(str(e), "danger")
+    flash_errors(form)
+    return back_to(form.trip_id.data)
+
+
+@bp.route("/propozycje", methods=["POST"])
+def add_proposal():
+    if not g.user and not current_app.config["ALLOW_ACT_AS"]:
+        return redirect(url_for("auth.login"))
+    form = ProposalForm()
+    if form.validate_on_submit():
+        try:
+            event = voting_service.add_proposal(current_member_id(), form.trip_id.data, form.name.data,
+                                                form.category.data)
+            flash(f"Dodano propozycję „{event.name}”.", "success")
+        except VotingError as e:
+            flash(str(e), "danger")
+    flash_errors(form)
+    return back_to(form.trip_id.data)
+
+
+@bp.route("/<int:proposal_id>/usun", methods=["POST"])
+def delete_proposal(proposal_id):
+    if not g.user and not current_app.config["ALLOW_ACT_AS"]:
+        return redirect(url_for("auth.login"))
+    form = VoteForm()
+    if form.validate_on_submit():
+        try:
+            name, trip_id = voting_service.delete_proposal(current_member_id(), proposal_id)
+            flash(f"Usunięto propozycję „{name}”.", "success")
+            return back_to(trip_id)
         except VotingError as e:
             flash(str(e), "danger")
     flash_errors(form)
