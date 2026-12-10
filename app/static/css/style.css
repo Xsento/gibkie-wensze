@@ -1142,10 +1142,59 @@ body.tf-login-page {
 }
 
 /* =========================================================
-   GŁOSOWANIE (PRAWY GÓRNY RÓG)
+   9. GŁOSOWANIE (PRAWY GÓRNY RÓG)
    ========================================================= */
+.tf-voting-card .tf-card-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
 .tf-voting-heading {
+    flex-shrink: 0;
     margin-bottom: 18px;
+}
+
+.tf-voting-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 6px;
+    margin-right: -6px;
+}
+
+.tf-voting-scroll::-webkit-scrollbar {
+    width: 5px;
+}
+
+.tf-voting-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tf-voting-scroll::-webkit-scrollbar-thumb {
+    background: var(--tf-border);
+    border-radius: var(--tf-radius-pill);
+}
+
+.tf-voting-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--tf-muted);
+}
+
+@media (min-width: 992px) {
+    .tf-voting-card {
+        position: relative;
+    }
+
+    .tf-voting-card .tf-card-body {
+        position: absolute;
+        inset: 0;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .tf-voting-scroll {
+        max-height: 420px;
+    }
 }
 
 .tf-voting-category + .tf-voting-category {
@@ -1243,6 +1292,9 @@ body.tf-login-page {
 
 .tf-voting-actions {
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .tf-voting-form {
@@ -1309,6 +1361,13 @@ body.tf-login-page {
     }
 }
 
+.tf-voting-footer {
+    flex-shrink: 0;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--tf-border);
+}
+
 .tf-voting-category-form {
     display: flex;
     gap: 8px;
@@ -1329,7 +1388,8 @@ body.tf-login-page {
 
 .tf-voting-category-form input[type="text"]:focus {
     border-color: var(--tf-contrast);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-contrast) 14%, transparent);
+    box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--tf-contrast) 14%, transparent);
 }
 
 .tf-btn-delete {
@@ -1361,7 +1421,8 @@ body.tf-login-page {
 
 .tf-voting-add summary {
     padding: 12px;
-    border: 1px dashed color-mix(in srgb, var(--tf-contrast) 30%, var(--tf-border));
+    border: 1px dashed
+        color-mix(in srgb, var(--tf-contrast) 30%, var(--tf-border));
     border-radius: var(--tf-radius-control);
     color: var(--tf-text);
     font-size: 12px;
@@ -1403,7 +1464,8 @@ body.tf-login-page {
 
 .tf-voting-add-form input[type="text"]:focus {
     border-color: var(--tf-contrast);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-contrast) 14%, transparent);
+    box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--tf-contrast) 14%, transparent);
 }
 
 .tf-voting-add-name {

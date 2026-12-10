@@ -20,7 +20,7 @@
                 </nav>
             {% endif %}
         </section>
-        <div class="row g-4 align-items-start">
+        <div class="row g-4">
             <!-- LEWA STRONA: Kalendarz i zatwierdzanie terminu -->
             <div class="col-12 col-lg-6">
                 <section class="card tf-card h-100">
@@ -111,8 +111,9 @@
             <!-- PRAWA STRONA: Głosowanie -->
             {% if voting %}
                 <div class="col-12 col-lg-6">
-                    <section class="tf-card tf-voting-card">
+                    <section class="tf-card tf-voting-card h-100">
                         <div class="tf-card-body">
+                            <!-- STAŁY NAGŁÓWEK -->
                             <div class="tf-card-heading tf-voting-heading">
                                 <h2>Głosowanie</h2>
                                 {% if voting.open %}
@@ -121,99 +122,103 @@
                                     <span class="tf-badge tf-badge-pending">Głosowanie zamknięte</span>
                                 {% endif %}
                             </div>
-                            {% for category, label in voting.labels.items() %}
-                                <div class="tf-voting-category">
-                                    <h3 class="tf-voting-category-title">{{ label }}</h3>
-                                    <ul class="tf-voting-list">
-                                        {% for p in voting.categories[category] %}
-                                            <li class="tf-voting-item {% if p.voted %}is-voted{% endif %}">
-                                                <div class="tf-voting-item-main">
-                                                    <div class="tf-voting-item-title">
-                                                        {% if p.link %}
-                                                            <strong><a href="{{ p.link }}" target="_blank" rel="noopener noreferrer">{{ p.name }}</a></strong>
-                                                        {% else %}
-                                                            <strong>{{ p.name }}</strong>
+                            <!-- SCROLLOWANA LISTA KATEGORII I PROPOZYCJI -->
+                            <div class="tf-voting-scroll">
+                                {% for category, label in voting.labels.items() %}
+                                    <div class="tf-voting-category">
+                                        <h3 class="tf-voting-category-title">{{ label }}</h3>
+                                        <ul class="tf-voting-list">
+                                            {% for p in voting.categories[category] %}
+                                                <li class="tf-voting-item {% if p.voted %}is-voted{% endif %}">
+                                                    <div class="tf-voting-item-main">
+                                                        <div class="tf-voting-item-title">
+                                                            {% if p.link %}
+                                                                <strong><a href="{{ p.link }}"
+                                                                           target="_blank"
+                                                                           rel="noopener noreferrer">{{ p.name }}</a></strong>
+                                                            {% else %}
+                                                                <strong>{{ p.name }}</strong>
+                                                            {% endif %}
+                                                            {% if p.location %}
+                                                                <span class="tf-voting-location">({{ p.location }})</span>
+                                                            {% endif %}
+                                                        </div>
+                                                        <div class="tf-voting-meta">
+                                                            <span class="tf-voting-votes">Głosy: <strong>{{ p.votes }}</strong></span>
+                                                            {% if p.voted %}
+                                                                <span class="tf-voting-tag is-mine">Twój głos</span>
+                                                            {% elif not p.open %}
+                                                                <span class="tf-voting-tag is-closed">Głosowanie zamknięte</span>
+                                                            {% endif %}
+                                                        </div>
+                                                    </div>
+                                                    <div class="tf-voting-actions">
+                                                        {% if p.voted and p.open %}
+                                                            <form method="post"
+                                                                  action="{{ url_for('voting.withdraw', proposal_id=p.id) }}"
+                                                                  class="tf-voting-form">
+                                                                {{ vote_form.csrf_token }}
+                                                                <input type="hidden"
+                                                                       name="trip_id"
+                                                                       value="{{ view.trip_id }}" />
+                                                                <button type="submit"
+                                                                        class="tf-btn-vote tf-btn-withdraw">Wycofaj głos</button>
+                                                            </form>
+                                                        {% elif p.open %}
+                                                            <form method="post"
+                                                                  action="{{ url_for('voting.vote', proposal_id=p.id) }}"
+                                                                  class="tf-voting-form">
+                                                                {{ vote_form.csrf_token }}
+                                                                <input type="hidden"
+                                                                       name="trip_id"
+                                                                       value="{{ view.trip_id }}" />
+                                                                <button type="submit"
+                                                                        class="tf-btn-vote tf-btn-cast">Głosuj</button>
+                                                            </form>
                                                         {% endif %}
-                                                        {% if p.location %}
-                                                            <span class="tf-voting-location">({{ p.location }})</span>
+                                                        {% if view.is_organizer and p.open %}
+                                                            <form method="post"
+                                                                  action="{{ url_for('voting.delete_proposal', proposal_id=p.id) }}"
+                                                                  class="tf-voting-form">
+                                                                {{ vote_form.csrf_token }}
+                                                                <input type="hidden"
+                                                                       name="trip_id"
+                                                                       value="{{ view.trip_id }}" />
+                                                                <button type="submit"
+                                                                        class="tf-btn-delete"
+                                                                        aria-label="Usuń propozycję {{ p.name }}"
+                                                                        title="Usuń propozycję">×</button>
+                                                            </form>
                                                         {% endif %}
                                                     </div>
-                                                    <div class="tf-voting-meta">
-                                                        <span class="tf-voting-votes">Głosy: <strong>{{ p.votes }}</strong></span>
-                                                        {% if p.voted %}
-                                                            <span class="tf-voting-tag is-mine">Twój głos</span>
-                                                        {% elif not p.open %}
-                                                            <span class="tf-voting-tag is-closed">Głosowanie zamknięte</span>
-                                                        {% endif %}
-                                                    </div>
-                                                </div>
-                                                <div class="tf-voting-actions">
-                                                    {% if p.voted and p.open %}
-                                                        <form method="post"
-                                                              action="{{ url_for('voting.withdraw', proposal_id=p.id) }}"
-                                                              class="tf-voting-form">
-                                                            {{ vote_form.csrf_token }}
-                                                            <input type="hidden"
-                                                                   name="trip_id"
-                                                                   value="{{ view.trip_id }}" />
-                                                            <button type="submit"
-                                                                    class="tf-btn-vote tf-btn-withdraw">Wycofaj głos</button>
-                                                        </form>
-                                                    {% elif p.open %}
-                                                        <form method="post"
-                                                              action="{{ url_for('voting.vote', proposal_id=p.id) }}"
-                                                              class="tf-voting-form">
-                                                            {{ vote_form.csrf_token }}
-                                                            <input type="hidden"
-                                                                   name="trip_id"
-                                                                   value="{{ view.trip_id }}" />
-                                                            <button type="submit"
-                                                                    class="tf-btn-vote tf-btn-cast">Głosuj</button>
-                                                        </form>
-                                                    {% endif %}
-                                                    {% if view.is_organizer and p.open %}
-                                                        <form method="post"
-                                                              action="{{ url_for('voting.delete_proposal', proposal_id=p.id) }}"
-                                                              class="tf-voting-form">
-                                                            {{ vote_form.csrf_token }}
-                                                            <input type="hidden"
-                                                                   name="trip_id"
-                                                                   value="{{ view.trip_id }}" />
-                                                            <button type="submit"
-                                                                    class="tf-btn-delete"
-                                                                    aria-label="Usuń propozycję {{ p.name }}"
-                                                                    title="Usuń propozycję">×</button>
-                                                        </form>
-                                                    {% endif %}
-                                                </div>
-                                            </li>
-                                        {% else %}
-                                            <li class="tf-voting-empty">Brak propozycji.</li>
-                                        {% endfor %}
-                                    </ul>
-                                    <details class="tf-voting-add">
-                                        <summary>+ Dodaj propozycję (wklej link)</summary>
-                                        <form method="post"
-                                              action="{{ url_for('voting.add_proposal') }}"
-                                              class="tf-voting-add-form">
-                                            {{ proposal_form.csrf_token }}
-                                            <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
-                                            <input type="hidden" name="category" value="{{ category }}" />
-                                            {{ proposal_form.name(id="proposal-name-" ~ loop.index, placeholder="Wpisz nazwę lub wklej link",
-                                                                  maxlength=500, class="tf-voting-add-name",
-                                                                  **{"aria-label": "Nowa propozycja: " ~ label}) }}
-                                            <button type="submit" class="tf-btn-vote tf-btn-cast">Dodaj</button>
-                                            <button type="button"
-                                                    class="tf-btn-delete"
-                                                    aria-label="Anuluj"
-                                                    onclick="this.closest('details').open = false">×</button>
-                                        </form>
-                                    </details>
-                                </div>
-                            {% endfor %}
-
-
-                            <div class="tf-voting-category">
+                                                </li>
+                                            {% else %}
+                                                <li class="tf-voting-empty">Brak propozycji.</li>
+                                            {% endfor %}
+                                        </ul>
+                                        <details class="tf-voting-add">
+                                            <summary>+ Dodaj propozycję (wklej link)</summary>
+                                            <form method="post"
+                                                  action="{{ url_for('voting.add_proposal') }}"
+                                                  class="tf-voting-add-form">
+                                                {{ proposal_form.csrf_token }}
+                                                <input type="hidden" name="trip_id" value="{{ view.trip_id }}" />
+                                                <input type="hidden" name="category" value="{{ category }}" />
+                                                {{ proposal_form.name(id="proposal-name-" ~ loop.index, placeholder="Wpisz nazwę lub wklej link",
+                                                    maxlength=500, class="tf-voting-add-name",
+                                                    **{"aria-label": "Nowa propozycja: " ~ label}) }}
+                                                <button type="submit" class="tf-btn-vote tf-btn-cast">Dodaj</button>
+                                                <button type="button"
+                                                        class="tf-btn-delete"
+                                                        aria-label="Anuluj"
+                                                        onclick="this.closest('details').open = false">×</button>
+                                            </form>
+                                        </details>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                            <!-- STAŁA STOPKA: NOWA KATEGORIA -->
+                            <div class="tf-voting-footer">
                                 <h3 class="tf-voting-category-title">Nowa kategoria</h3>
                                 <form method="post"
                                       action="{{ url_for('voting.add_category') }}"
