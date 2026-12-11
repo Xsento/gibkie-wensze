@@ -56,12 +56,13 @@ Migracje dla istniejącej bazy leżą w [`migrations/`](migrations). Brakujące 
 
 ## 🧪 Testy
 
-Projekt ma trzy rodzaje testów:
+Projekt ma cztery rodzaje testów:
 
 | Rodzaj | Pliki | Co sprawdza |
 | --- | --- | --- |
 | Jednostkowe | [`tests/test_voting_service.py`](tests/test_voting_service.py) | Logika głosowania, propozycji i kategorii bez Flaska i bez bazy (repozytoria zastąpione atrapami) |
 | Komponentowe | [`tests/test_voting.py`](tests/test_voting.py), [`tests/test_availability.py`](tests/test_availability.py), [`tests/test_calendar.py`](tests/test_calendar.py), [`tests/test_auth.py`](tests/test_auth.py) | Pełny przepływ: żądanie HTTP → trasa → serwis → baza, także CSRF i równoczesne żądania |
+| Akceptacyjne (UAT) | [`tests/uat/`](tests/uat) | Pełny scenariusz biznesowy klikany w prawdziwej przeglądarce (Playwright): US-5, US-1, US-2 |
 | Wydajnościowe | [`locustfile.py`](locustfile.py) | Obciążenie działającej aplikacji (logowanie, kalendarz, zatwierdzanie terminu, głosowanie) |
 
 ### Testy jednostkowe i komponentowe (pytest)
@@ -92,6 +93,33 @@ python -m pytest -v -k "proposal"                           # testy, których na
 ```
 
 Oczekiwany wynik: `146 passed`.
+
+### Testy akceptacyjne UAT (Playwright)
+
+Jedna historia z życia grupy „Majówka w Tatrach”, przeklikana przez UI trzema osobnymi sesjami przeglądarki (Tomasz – organizator, Arkadiusz i Paweł – uczestnicy):
+
+1. **US-5** – dostęp bez logowania przekierowuje na `/login`, złe hasło daje komunikat, wszyscy trzej się logują i widzą swój wyjazd z właściwą rolą.
+2. **US-1** – każdy zaznacza dostępne dni, liczniki rosną (`1/3`, `2/3`, `3/3`), ponowne kliknięcie cofa dostępność, dni spoza okna wyjazdu są zablokowane, organizator zatwierdza wspólny termin (10–12 października), po czym kalendarz się blokuje.
+3. **US-2** – głosowanie na noclegi i atrakcje (głos, licznik +1, wycofanie), dodawanie propozycji z linku i z nazwy, nowa kategoria, usuwanie propozycji tylko przez organizatora.
+4. **US-3 i US-4** – kroki są w pliku jako pominięte (`skip`), do odblokowania po implementacji historii.
+
+Po pierwszym błędzie kolejne kroki są pomijane (stan jednego jest warunkiem następnego), a zrzuty ekranu trafiają do `tests/uat/artifacts/`.
+
+```powershell
+pip install -r requirements.txt -r requirements-uat.txt
+python -m playwright install chromium
+python -m pytest tests/uat -v
+```
+
+Domyślnie test sam stawia aplikację na tymczasowej bazie SQLite i zasiewa ją prawdziwym `flask init-db`, więc nie potrzebuje Dockera ani hasła z terminala. Przydatne zmienne:
+
+```powershell
+$env:UAT_HEADED = "1"; $env:UAT_SLOWMO = "300"     # patrz, jak przeglądarka klika
+# tryb zewnętrzny: testy na działającej aplikacji (TYLKO na świeżej bazie po init-db, scenariusz zmienia dane)
+$env:UAT_BASE_URL = "http://localhost:5000"; $env:UAT_PASSWORD = "haslo-z-init-db"
+```
+
+Zwykłe `python -m pytest -q` nie wymaga Playwrighta: bez niego moduł UAT jest pomijany. Żeby go wykluczyć całkiem, dodaj `--ignore=tests/uat`.
 
 ### Testy wydajnościowe (Locust)
 

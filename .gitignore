@@ -26,3 +26,6 @@ htmlcov/
 Thumbs.db
 .DS_Store
 nohup.out
+
+# Zrzuty ekranu z nieudanych testów UAT
+tests/uat/artifacts/
